@@ -2,14 +2,14 @@
 
     ./run.sh                       # experiment 1 (default)
     ./run.sh --experiment 2        # by number ...
-    ./run.sh --experiment experiment_2_two_region_K   # ... or by full name
+    ./run.sh --experiment Experiment_2_P_2e-10_Symmetric   # ... or by full name
     ./run.sh --all                 # every registered experiment, in order
     python3 main.py [...]          # if dolfinx is installed locally
 
-Each experiment writes to outputs/experiment_<#>_<short_description>/{figures,data}/ and appends
-one row (incl. wall-clock run time) to outputs/run_history.csv. See prompt/generic_skills.md.
+Each experiment writes to outputs/<experiment name>/{figures,data}/ and appends
+one row to outputs/run_history.csv (results) and outputs/performance_log.csv (run time). See prompt/generic_skills.md.
 
-Pipeline: config -> gmsh mesh -> P1 Darcy operator (dolfinx) -> FE/CV FAN filling loop ->
+Pipeline: config -> gmsh mesh -> FAN loop (FEniCSx pressure solve each step) ->
 figures + raw node fill times for the team's comparisons.
 Original skeleton preserved in legacy/main_skeleton.py.
 """
@@ -27,33 +27,36 @@ from dolfinx import fem, mesh as dmesh
 
 from rtm.config import RTMConfig, NEEDED_INPUTS, OUTPUTS_ROOT, EXPERIMENT_RE
 from rtm.geometry import build_mesh, INLET, OUTLET, WALL, TOP, BOTTOM
-from rtm.pressure import assemble_cv_operator
 from rtm.fan import run_fan
 from rtm import plotting
 
-# Registered experiments: name (experiment_<#>_<short_description>) -> config overrides.
-# Add new ones with the next free number; never renumber or reuse an old number.
+# Registered experiments: name -> config overrides. Names follow
+#   Experiment_<#>_P_<Kx>_Symmetric  or  Experiment_<#>_P_TOP_<Kx>_P_Bottom_<Kx>   (Kx in m^2)
+# and are checked against the K values by RTMConfig. Add new ones with the next free number.
 # Experiment registry - must match prompt/experiment_configuration.md (Section 3).
 # K and phi come from the literature sensitivity table (Table 1, see rtm/config.py); not measured.
 K_TABLE1 = [(2e-10, 1e-10), (6e-10, 5e-10), (2e-9, 1e-9), (6e-9, 5e-9), (6e-8, 5e-8)]  # (Kx, Ky) m^2
 K_REF = (2e-9, 1e-9)       # median Table-1 pair: uniform value and top-half value
 EXPERIMENTS = {
-    # Uniform anisotropic K = diag(2e-9, 1e-9) m^2 everywhere.
-    "experiment_1_uniform_K": dict(),
-    # HYPOTHETICAL layout: top half K_REF, bottom half 20 % higher in both x and y
-    # -> (2.4e-9, 1.2e-9) m^2. Split along y = W/2. (Was 5 % until Entry 17, 2026-11-26.)
-    "experiment_2_two_region_K_20pct_diff": dict(K_top=K_REF,
-                                                 K_bottom=(1.2 * K_REF[0], 1.2 * K_REF[1])),
-    # HYPOTHETICAL layout: top half K_REF, bottom half 100 % higher (2x) in both x and y
-    # -> (4e-9, 2e-9) m^2. Split along y = W/2.
-    # (History: bottom 1.5x in x,y (Entry 18); bottom 2x in x only (Entry 19); now Entry 20.)
-    "experiment_3_two_region_K_100pct_diff": dict(K_top=K_REF,
+    # 1. Symmetric, reference K = diag(2e-9, 1e-9) m^2 everywhere (Table 1 median pair).
+    "Experiment_1_P_2e-9_Symmetric": dict(),
+    # 2. Symmetric, 10x LOWER K = diag(2e-10, 1e-10) m^2 (Table 1 pair, same 2:1 anisotropy):
+    #    stands in for "harder to flow through without the flow mesh". HYPOTHETICAL.
+    "Experiment_2_P_2e-10_Symmetric": dict(K_xx=2e-10, K_yy=1e-10),
+    # 3. HYPOTHETICAL layout: top K_REF, bottom 20 % higher in x and y -> (2.4e-9, 1.2e-9) m^2.
+    #    Split along y = W/2.
+    "Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9": dict(K_top=K_REF,
+                                                    K_bottom=(1.2 * K_REF[0], 1.2 * K_REF[1])),
+    # 4. HYPOTHETICAL layout: top K_REF, bottom 100 % higher (2x) in x and y -> (4e-9, 2e-9) m^2.
+    "Experiment_4_P_TOP_2e-9_P_Bottom_4e-9": dict(K_top=K_REF,
                                                   K_bottom=(2.0 * K_REF[0], 2.0 * K_REF[1])),
 }
 # (run_sweep() below is kept for future sensitivity studies; register e.g. dict(sweep=K_TABLE1).)
-for _name in EXPERIMENTS:
+for _name, _spec in EXPERIMENTS.items():
     assert EXPERIMENT_RE.match(_name), f"bad experiment name {_name}"
-REFERENCE_EXPERIMENT = "experiment_1_uniform_K"   # dashed overlay in fig6 comparisons
+    if "sweep" not in _spec:
+        RTMConfig(experiment=_name, **_spec)   # raises if the name does not match the K values
+REFERENCE_EXPERIMENT = "Experiment_1_P_2e-9_Symmetric"   # dashed overlay in fig6 comparisons
 
 
 def resolve_experiment(key: str) -> str:
@@ -128,12 +131,10 @@ def main(cfg: RTMConfig = RTMConfig()):
     plotting.fig_mesh(f"{cfg.figures_dir}/fig1_geometry_mesh.png", tri, segs, cfg,
                       xy.shape[0], cells.shape[0])
 
-    # ---- Darcy operator + FAN filling ----
+    # ---- FAN filling (each step: FEniCSx pressure solve + flux assembly) ----
+    timers["assembly_s"] = 0.0   # no separate assembly stage any more (done inside each step)
     t0 = time.perf_counter()
-    A, area = assemble_cv_operator(V, K, cfg.mu)
-    timers["assembly_s"] = time.perf_counter() - t0
-    t0 = time.perf_counter()
-    res = run_fan(A, area, gate, vent, cfg, cfg.pressure_snapshot_fractions)
+    res = run_fan(V, K, gate, vent, cfg, cfg.pressure_snapshot_fractions)
     timers["fan_solve_s"] = time.perf_counter() - t0   # FAN loop incl. all pressure solves
     t_fill, t_total = res["t_fill"], res["t_total"]
     # Linear pressure problem + fixed geometry: times scale exactly with 1/dp.
@@ -251,7 +252,7 @@ def run_sweep(name, pairs):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--experiment", default="1", help="number or full experiment_<#>_<desc> name")
+    g.add_argument("--experiment", default="1", help="number or full experiment name")
     g.add_argument("--all", action="store_true", help="run every registered experiment")
     args = ap.parse_args()
     names = list(EXPERIMENTS) if args.all else [resolve_experiment(args.experiment)]

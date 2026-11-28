@@ -1,73 +1,72 @@
-"""FE/CV Flow-Analysis-Network (FAN) front tracking (Okabe Sec. 2.1, Eqs. 6-8).
+"""FAN flow-front tracking (Okabe et al. 2017, Sec. 2.1, Eqs. 6-8), using FEniCSx for the FE work.
 
-Per node i (P1 dof, median-dual control volume):
-    pore volume   Vp_i = phi * |CV_i|          (per unit thickness, m^2)  <- A7 porosity fix
-    net inflow    Q_i  = -(A p)_i              (m^2/s, conservative CV-face flux)
-    fill update   f_i <- f_i + Q_i dt / Vp_i
-    time step     dt = min_{0<=f_i<1, Q_i>0} (1 - f_i) Vp_i / Q_i   -> exactly one CV fills/step
-After each step the pressure is re-solved on the filled region only:
-    unknowns  : filled nodes (f = 1) that are not gate/vent nodes
-    Dirichlet : gate nodes p = p_inlet; vent nodes and every node with f < 1 (front + empty,
-                assumption A5) p = p_vent.
+Idea: every mesh node i owns a small control volume (CV) of pore volume Vp_i = phi * |CV_i|
+(A7 porosity fix) and a fill fraction f_i in [0, 1]. Repeat until every CV is full:
+
+  1. Solve the Darcy pressure on the filled region (FEniCSx, `solve_pressure`):
+        p = p_inlet at the gate;  p = p_vent at the vent and at every node not yet full (A5).
+  2. Resin flowing into each CV (FEniCSx, assemble one form):
+        Q_i = -int (K/mu) grad p . grad v_i dx      [m^2/s, per unit thickness]
+     For P1 elements this is exactly the net Darcy inflow through the CV boundary of node i.
+  3. Advance time so the next CV just fills (the only hand-written part; FEniCSx has no FAN):
+        dt = min over front nodes of (1 - f_i) Vp_i / Q_i,   f_i += Q_i dt / Vp_i
+
 Time convention: t = 0 when resin enters at the gate; seconds.
+(Earlier versions: legacy/fan_scipy.py, legacy/fan_petsc_class.py.)
 """
 import time
 import numpy as np
-import scipy.sparse.linalg as spla
+import ufl
+from dolfinx import fem
+
+from .pressure import solve_pressure, _as_tensor
 
 
-def run_fan(A, area, gate, vent, cfg, snapshot_fracs=(), log=print):
-    n = A.shape[0]
-    Vp = cfg.phi * area                       # pore volume per unit thickness [m^2]
-    dp = cfg.dp                               # [Pa]; we solve for p' = p - p_vent
-    f = np.zeros(n)
-    t_fill = np.full(n, np.inf)
-    filled = np.zeros(n, bool)
+def run_fan(V, K, gate, vent, cfg, snapshot_fracs=(), log=print):
+    msh = V.mesh
+    v = ufl.TestFunction(V)
+    K = _as_tensor(msh, K)                                     # 2x2 UFL tensor [m^2]
+    area = fem.assemble_vector(fem.form(v * ufl.dx)).array     # |CV_i| [m^2]
+    Vp = cfg.phi * area                                        # pore volume [m^2]
+
+    n = area.size
+    f = np.zeros(n); filled = np.zeros(n, bool); t_fill = np.full(n, np.inf)
     f[gate] = 1.0; filled[gate] = True; t_fill[gate] = 0.0
-    is_gate = np.zeros(n, bool); is_gate[gate] = True
     is_vent = np.zeros(n, bool); is_vent[vent] = True
-    total_area = area.sum()
 
-    A = A.tocsr()
-    t, step = 0.0, 0
-    snaps, snap_iter = [], iter(sorted(snapshot_fracs))
-    next_snap = next(snap_iter, None)
-    q_gate_hist = []
-    pprime = np.zeros(n)
+    t, step, snaps = 0.0, 0, []
+    todo_snaps = sorted(snapshot_fracs)
     tic = time.time()
     while not filled.all():
-        # ---- pressure on the filled region (p' = p - p_vent; p'_gate = dp, p'_front = 0) ----
-        unk = np.flatnonzero(filled & ~is_gate & ~is_vent)
-        pprime[:] = 0.0
-        pprime[is_gate] = dp
-        if unk.size:
-            rhs = -A[unk][:, is_gate] @ np.full(is_gate.sum(), dp)
-            pprime[unk] = spla.spsolve(A[unk][:, unk].tocsc(), rhs)
-        Q = -(A @ pprime)                     # net inflow per CV [m^2/s]
+        # 1. pressure on the filled region [Pa abs]
+        p = solve_pressure(msh, K, cfg.mu, V=V, dirichlet=[
+            (gate, cfg.p_inlet),
+            (np.flatnonzero(is_vent | ~filled), cfg.p_vent)])
         if step == 0:
-            p_first = pprime + cfg.p_vent     # earliest pressure field (Re check)
+            p_first = p.x.array.copy()                         # for the Reynolds check
 
-        front = (~filled) & (Q > 1e-30 * dp)
+        # 2. net resin inflow into every CV [m^2/s]
+        Q = -fem.assemble_vector(fem.form(
+            ufl.inner(K / cfg.mu * ufl.grad(p), ufl.grad(v)) * ufl.dx)).array
+
+        # 3. fill the next CV
+        front = ~filled & (Q > 0)
         if not front.any():
-            log(f"[FAN] stalled at t={t:.1f}s with {(~filled).sum()} empty nodes (no inflow)")
+            log(f"[FAN] stalled at t = {t:.1f} s with {(~filled).sum()} empty nodes")
             break
-        dt_i = (1.0 - f[front]) * Vp[front] / Q[front]
-        dt = dt_i.min()
-        idx = np.flatnonzero(front)
-        f[idx] += Q[idx] * dt / Vp[idx]
+        dt = np.min((1 - f[front]) * Vp[front] / Q[front])
+        f[front] += Q[front] * dt / Vp[front]
         t += dt
-        newly = idx[f[idx] >= 1.0 - 1e-10]    # >=1 node (ties fill together)
+        newly = front & (f >= 1 - 1e-10)                       # ties fill together
         f[newly] = 1.0; filled[newly] = True; t_fill[newly] = t
-        q_gate_hist.append((t, -Q[is_gate].sum()))   # inflow at gate = -outflow sum
         step += 1
 
-        frac = area[filled].sum() / total_area
-        while next_snap is not None and frac >= next_snap:
-            snaps.append(dict(t=t, frac=frac, p=pprime + cfg.p_vent, f=f.copy()))
-            next_snap = next(snap_iter, None)
-        if step % 2000 == 0:
-            log(f"[FAN] step {step:6d}  t = {t:9.1f} s  filled area = {100*frac:5.1f} %  "
+        frac = area[filled].sum() / area.sum()                 # filled area fraction
+        while todo_snaps and frac >= todo_snaps[0]:
+            snaps.append(dict(t=t, frac=frac, p=p.x.array.copy(), f=f.copy()))
+            todo_snaps.pop(0)
+        if step % 1000 == 0:
+            log(f"[FAN] step {step:5d}  t = {t:7.1f} s  filled {100*frac:5.1f} %  "
                 f"({time.time()-tic:.0f} s wall)")
     log(f"[FAN] done: {step} steps, fill time {t:.1f} s, wall {time.time()-tic:.0f} s")
-    return dict(t_fill=t_fill, t_total=t, steps=step, snapshots=snaps, p_first=p_first,
-                gate_flow=np.array(q_gate_hist))
+    return dict(t_fill=t_fill, t_total=t, steps=step, snapshots=snaps, p_first=p_first)

@@ -508,3 +508,224 @@ RESULTS:
 - Run time: solver 132.8 s, total 137.9 s (18.31 ms/step).
 
 STATUS: Done.
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 21 (project review, read-only)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you read this project folder and all the background information about the project. Then read all the logs to see the whole project space
+
+DECISIONS:
+- Read-only review. No code, config or outputs changed; no runs.
+- Flagged to the user (NOT applied, needs team decision):
+  (1) AEROPOXYPR2032TDS.pdf lists MIXED viscosities at 77 F: PH3630 800-875 cP,
+      PH3660 900-950 cP, PH3663 440 cP, PH3665 925-975 cP; mix ratios 100:27 by wt
+      (PH3630/3660/3665) or 100:25 (PH3663). This may close the "mixed viscosity" TBD.
+      "AE2032-30-X" may mean hardener PH3630 rather than 30 phr (Entry 8 reading). If so,
+      mu ~0.80-0.875 Pa s instead of 1.65 Pa s -> fill times x ~0.5 (exp 1: ~681 s -> ~350 s).
+  (2) The team's measured ratio 100:30.3 does not match any listed ratio exactly.
+  (3) "Mould fill time sensitivity analysis..." PDF (Zade & Kuppusamy 2020) is the source of
+      Table 1 (K, phi); not previously named in the log.
+
+ACTIONS / FILES: read prompt/*.md, main.py, rtm/*.py, utils/, outputs/*.csv, summary.json files,
+  attachments, the three PDFs in SYDE411/. Appended this entry.
+
+RESULTS (current state): exp 1 uniform K 681.2 s; exp 2 (+20 %) 635.9 s; exp 3 (+100 %) 515.1 s;
+  ~7.2k nodes, ~7.2k FAN steps, ~133 s solver time (~18.4 ms/step) per run.
+
+STATUS: done; awaiting user direction on the viscosity flag.
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 22 (mu -> PR2032/PH3630 mixed viscosity)
+--------------------------------------------------------------------------------
+USER PROMPTS (verbatim):
+1) yes the epoxy  hardener is correct. We are usign PH3630
+2) can you update this in the prompt file?
+
+DECISIONS:
+- Hardener PH3630 confirmed by the team; "-30" in AE2032-30-X = PH3630 (not 30 phr as in Entry 8).
+- mu = 0.8375 Pa s = midpoint of the datasheet MIXED viscosity 800-875 cP @ 77 F
+  (AEROPOXYPR2032TDS.pdf). Range gives about +/-4.5 % on all times. Was 1.65 Pa s (resin only).
+- rho = 1160 kg/m^3 (mixed SG 1.16; Re check only). Was 1150.
+- Noted in the prompts, not modelled: as-used mix 100:30.3 vs datasheet 100:27 by wt;
+  PH3630 pot life 30 min vs ~20 min fill -> real viscosity rises during filling (constant-mu
+  model would then under-predict the real fill time).
+- Experiments keep their names and numbers (only mu changed, as for Entry 14); outputs overwritten.
+- Prompt 2: the prompt files had already been updated during prompt 1; verified, no stale values.
+
+FILES:
+- rtm/config.py (mu, rho, figure caption "PR2032/PH3630 mixed", NEEDED_INPUTS mu row)
+- prompt/experiment_configuration.md (Resin row; shared-settings Resin row)
+- prompt/milestone1_skills.md (Known limitation 3)
+- regenerated outputs/experiment_1..3/ (./run.sh --all)
+
+RESULTS (mu = 0.8375 Pa s; all times x 0.5076 = 0.8375/1.65, as expected for the linear problem):
+- experiment_1_uniform_K: fill 345.7 s (5.76 min); ideal vacuum 290.0 s; centreline vent 333.4 s.
+  Run time: solver 146.9 s, total 151.7 s (20.27 ms/step).
+- experiment_2_two_region_K_20pct_diff: fill 322.8 s (5.38 min, -6.6 %); ideal 270.8 s.
+  Run time: solver 128.2 s, total 133.7 s (17.74 ms/step).
+- experiment_3_two_region_K_100pct_diff: fill 261.4 s (4.36 min, -24.4 %); ideal 219.3 s.
+  Run time: solver 128.3 s, total 133.3 s (17.80 ms/step).
+- Re max 5.6e-2 (sqrt K scale, exp 3) -> Darcy still valid.
+- Model now ~3.5x faster than the ~20 min experiment (was ~1.8x): points to K (literature) and/or
+  flow-media / inlet layout; not tuned (team owns comparison).
+
+STATUS: done.
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 23 (question: modelling the flow mesh)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+i'm think how could i model the flowing mesh?
+
+DECISIONS:
+- Interpreted as the infusion flow medium (distribution mesh) over the preform; asked the user
+  to correct if a moving computational mesh was meant. Answer only; no code changed.
+- Options given: (1) equivalent single layer, thickness-weighted K_eff and phi_eff (config-only,
+  candidate experiment 4); (2) two stacked 2D layers coupled through thickness,
+  q = (K_z/mu)(p_mesh - p_preform)/((h_m+h_p)/2) * A_i, block operator [[A_m+C,-C],[-C,A_p+C]],
+  FAN on stacked CVs -> captures lead-lag (RECOMMENDED next step); (3) full 3D / x-z section (not
+  worth it for Milestone 1). Partial coverage (mesh stopping short of vent) = region-wise K;
+  spiral-tube line inlet would change results strongly.
+
+STATUS: awaiting team input: flow-mesh product / K / thickness; coverage layout (gaps to vent and
+  edges); preform and mesh thickness; inlet type (port vs spiral tube along edge).
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 24 (FAN pressure step moved to dolfinx/PETSc)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you look into the FANs solver should be done using the fencis instead. We should not write own implementation
+
+DECISIONS:
+- FEniCSx/dolfinx has no built-in FAN / front-tracking scheme, so the explicit fill-fraction
+  update (f += Q dt / Vp, dt = min, ~10 lines) stays project code. Everything finite-element
+  moved to dolfinx/PETSc: the scipy row/column slicing + scipy spsolve is gone.
+- New rtm/pressure.py:FilledRegionDarcy: the same bilinear form as solve_pressure (so the team's
+  MMS of that form covers the filling solver); each step dolfinx re-assembles A with one
+  DirichletBC (gate = dp; vent + all f < 1 dofs = 0), apply_lifting/set_bc, PETSc KSP
+  (preonly + LU, MUMPS); CV flux Q = -(A_free p') with A_free = dolfinx matrix without BCs.
+  Solver options can be overridden with the "fan_darcy_" PETSc prefix.
+- Old loop kept as legacy/fan_scipy.py. rtm/pressure.py:assemble_cv_operator is now unused (kept).
+
+FILES: rtm/pressure.py (FilledRegionDarcy, cv_areas), rtm/fan.py (rewritten: run_fan(solver, ...)),
+  main.py (wiring + stale docstring fixed), prompt/experiment_configuration.md (Front tracking row),
+  legacy/fan_scipy.py (copy of the old loop); regenerated outputs/experiment_1..3/.
+
+RESULTS (regression vs the scipy runs of Entry 22, same mesh):
+- experiment_1_uniform_K: fill 345.7 s; per-node max |t_fill difference| = 2.9e-12 s (rel 8.5e-15),
+  i.e. identical to machine precision. Run time: solver 125.4 s, total 129.8 s (17.35 ms/step).
+- experiment_2_two_region_K_20pct_diff: fill 322.8 s (unchanged). Solver 129.7 s, total 135.3 s
+  (17.86 ms/step).
+- experiment_3_two_region_K_100pct_diff: fill 261.4 s (unchanged). Solver 125.1 s, total 130.5 s
+  (17.22 ms/step).
+- Speed about the same as scipy (~17-18 vs ~18-20 ms/step).
+
+STATUS: done.
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 25 (FAN loop simplified to plain FEniCSx)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+It takes the bilinear form from the variational formulation and it turns it into a matrix and it does stuff with it that I can't understand
+
+Can you also look at this. The idea is not to create complicated and fancy stuff. We want to start from an idea and use fancis to help us solve the whole problem as clean as possible that means we are likely not going to code much.
+
+USER ANSWER (AskUserQuestion): "Simplest (Recommended)" - re-solve with solve_pressure every step,
+  accept ~2-3x longer run time.
+
+DECISIONS:
+- Benchmarked first (scratchpad, 30 steps): fresh LinearProblem per step 65-83 ms/step,
+  solve_pressure per step 44 ms/step, vs 17 ms/step for the reused PETSc solver of Entry 24.
+  Trade-off put to the user; user chose simplicity.
+- rtm/fan.py rewritten (~60 lines): per step (1) solve_pressure(msh, K, mu, V=V, dirichlet=
+  [(gate, p_inlet), (vent or not-full dofs, p_vent)]) in absolute pressure, (2) Q = assembled
+  form -int (K/mu) grad p . grad v dx, (3) fill-fraction update (only hand-written part).
+- rtm/pressure.py: FilledRegionDarcy, cv_areas and assemble_cv_operator removed; solve_pressure
+  gained optional V= (so dof numbers match the caller). Same function as the team's MMS hook.
+- main.py: no separate assembly stage; "assembly_time [s]" column now logged as 0.
+- Superseded versions kept: legacy/fan_petsc_class.py, legacy/pressure_petsc_class.py
+  (and legacy/fan_scipy.py from Entry 24).
+- Front criterion simplified to Q > 0 (was Q > 1e-30*dp); results unchanged.
+
+FILES: rtm/fan.py, rtm/pressure.py, main.py, prompt/experiment_configuration.md (Front tracking row),
+  legacy/*; regenerated outputs/experiment_1..3/.
+
+RESULTS (regression vs Entry 22 scipy run, same mesh):
+- experiment_1_uniform_K: fill 345.7 s; per-node max |t_fill difference| 8.5e-12 s (rel 2.5e-14).
+  Run time: solver 256.3 s, total 260.5 s (35.77 ms/step).
+- experiment_2_two_region_K_20pct_diff: fill 322.8 s (unchanged). Solver 269.7 s, total 275.2 s
+  (37.43 ms/step).
+- experiment_3_two_region_K_100pct_diff: fill 261.4 s (unchanged). Solver 269.2 s, total 274.7 s
+  (37.37 ms/step).
+- Net cost of the simpler code: ~2x run time (~2.2 -> ~4.5 min per experiment).
+
+STATUS: done.
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 26 (prompts updated with design decisions)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you update the prompt for this project. To keep it up to date with all the design decision
+
+DECISIONS:
+- milestone1_skills.md: "Starting point" (skeleton gaps, all fixed) replaced by "Current
+  implementation" (file table + legacy/). New "Design decisions" D1-D8 with entry references
+  (FAN; pressure BCs; FEniCSx-does-the-work / simplicity over speed; ports; material inputs incl.
+  PH3630; two-region layouts; flow medium open; output conventions). Known limitations: #1 rewritten
+  (K is anisotropic; ratio is literature), new #5 no flow medium, new #6 inlet geometry placeholder.
+  Working rules: keep code simple, ask before adding solver plumbing. Role line updated.
+- generic_skills.md: new §6 "Design principles (code)" (weak form + FEniCSx built-ins, minimal
+  code, simplicity over speed by default, one solver path shared with MMS, no unrequested extras).
+- Speed figure corrected to ~2x after the measured runs (estimate before was ~3x).
+- Saved the simplicity preference to Claude memory (rtm-keep-code-simple).
+- Noted to the user: .gitignore excludes legacy/, which the prompts now reference.
+
+FILES: prompt/milestone1_skills.md, prompt/generic_skills.md, prompt/experiment_configuration.md.
+
+STATUS: done.
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 27 (new naming convention, 4 experiments)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you change the experimen tnaming convention to be Experiment_#_P_TOP_#_P_Buttom_#. Right now you have the three expeirment as the base and change it to four experiment.
+
+1. Original Experiment Symetric
+2. Expeirment Symmetric but premeability Larger to simulate it's harder to flow through without flowing mesh.
+(Both are symmetric so we can just do Experiment_#_P_<Value>_Symmetric)
+3. Samller difference 20% difference top and buttom
+3. Larger Difference 100% Difference top and buttom
+
+Please update the prompt file and the whole documentation if any in the project to make all the detail matching
+
+USER ANSWERS (AskUserQuestion):
+- Experiment 2 K: "2e-10, 1e-10 (Recommended)" - harder flow = LOWER K (prompt said "larger";
+  clarified), Table 1 pair, 10x lower, same 2:1 anisotropy.
+- Name format: "Kx only, e-notation" (Ky listed in experiment_configuration.md).
+
+DECISIONS:
+- Naming: Experiment_<#>_P_<Kx>_Symmetric | Experiment_<#>_P_TOP_<Kx>_P_Bottom_<Kx>, Kx in m^2,
+  e-notation without exponent leading zero. "Buttom" written as "Bottom" (typo fix).
+- rtm/config.py: new EXPERIMENT_RE; RTMConfig checks the name against its K values (name_for);
+  mismatches raise (tested). Sweep sub-runs are exempt.
+- Experiments: 1 Experiment_1_P_2e-9_Symmetric (diag(2e-9,1e-9)); 2 Experiment_2_P_2e-10_Symmetric
+  (diag(2e-10,1e-10), HYPOTHETICAL "no flow mesh"); 3 Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9
+  (old experiment_2); 4 Experiment_4_P_TOP_2e-9_P_Bottom_4e-9 (old experiment_3).
+- Old output folders experiment_1_uniform_K, experiment_2_two_region_K_20pct_diff,
+  experiment_3_two_region_K_100pct_diff DELETED after the renamed runs succeeded (rule: no archive;
+  results stay in this log and the CSVs under their old names).
+
+FILES: rtm/config.py, main.py (registry, docstring, CLI help), prompt/generic_skills.md (§3, §4),
+  prompt/experiment_configuration.md (§3 table + notes), prompt/milestone1_skills.md (output path,
+  status line, new D9); outputs/Experiment_1..4/ generated.
+
+RESULTS (mu = 0.8375 Pa s, phi = 0.498, dp = 85 kPa):
+- Experiment_1_P_2e-9_Symmetric: fill 345.7 s (5.76 min); ideal 290.0 s. Solver 258.5 s, total 262.7 s (36.08 ms/step).
+- Experiment_2_P_2e-10_Symmetric: fill 3457.4 s (57.6 min; exactly 10x exp 1); ideal 2900.4 s.
+  Solver 248.3 s, total 252.6 s (34.66 ms/step). 57 isochrones.
+- Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9: fill 322.8 s (5.38 min); ideal 270.8 s. Solver 271.1 s, total 276.7 s (37.63 ms/step).
+- Experiment_4_P_TOP_2e-9_P_Bottom_4e-9: fill 261.4 s (4.36 min); ideal 219.3 s. Solver 274.9 s, total 280.8 s (38.15 ms/step).
+- Observed experiment (~20 min) lies between exp 1 (5.8 min) and exp 2 (57.6 min).
+
+STATUS: done.

@@ -24,9 +24,17 @@ from dataclasses import dataclass, field, asdict
 
 ATM = 101_325.0  # Pa, 1 standard atmosphere
 OUTPUTS_ROOT = "outputs"
-# Naming convention (prompt/generic_skills.md): experiment_<#>_<short_description>,
-# snake_case description (symbols such as K may keep their case), e.g. experiment_2_two_region_K.
-EXPERIMENT_RE = re.compile(r"^experiment_(\d+)_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$")
+# Naming convention (prompt/generic_skills.md). P = in-plane permeability Kx [m^2], e-notation:
+#   symmetric (uniform K):    Experiment_<#>_P_<Kx>_Symmetric          e.g. Experiment_1_P_2e-9_Symmetric
+#   two-region (top/bottom):  Experiment_<#>_P_TOP_<Kx>_P_Bottom_<Kx>  e.g. Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9
+# Ky is not in the name; it is listed in prompt/experiment_configuration.md.
+_KX = r"\d+(?:\.\d+)?e-\d+"
+EXPERIMENT_RE = re.compile(rf"^Experiment_(\d+)_P_(?:{_KX}_Symmetric|TOP_{_KX}_P_Bottom_{_KX})$")
+
+
+def _k(x):
+    """Kx [m^2] as used in names: 2e-09 -> '2e-9', 2.4e-09 -> '2.4e-9'."""
+    return f"{x:.3g}".replace("e-0", "e-")
 
 
 @dataclass
@@ -50,9 +58,11 @@ class RTMConfig:
     vacuum_gauge: float = 85_000.0    # pump reaches -85 kPa gauge (baseline, realistic)
     p_vent_ideal: float = 0.0         # perfect vacuum bound
 
-    # ---- resin: Aeropoxy PR2032 (resin-only datasheet value at 77 F / 25 C) ----
-    mu: float = 1.65                  # [Pa s] = 1650 cP (1 cP = 1e-3 Pa s). Mixed value [TBD]
-    rho: float = 1150.0               # [kg/m^3] from specific gravity 1.15 (Re check only)
+    # ---- resin: Aeropoxy PR2032 + hardener PH3630 (confirmed by the team, 2026-11-28) ----
+    # Datasheet (AEROPOXYPR2032TDS.pdf) MIXED viscosity @ 77 F / 25 C: 800-875 cP; midpoint used.
+    # (Resin alone was 1650 cP = 1.65 Pa s, used before Entry 22.)
+    mu: float = 0.8375                # [Pa s] = 837.5 cP (1 cP = 1e-3 Pa s); range 0.800-0.875
+    rho: float = 1160.0               # [kg/m^3] mixed specific gravity 1.16 (Re check only)
 
     # ---- preform: 2 layers 14k carbon (weave/areal weight [TBD]) ----
     # Permeability and porosity from the literature sensitivity table supplied by the team
@@ -73,13 +83,23 @@ class RTMConfig:
     isochrone_interval_s: float = 60.0
     pressure_snapshot_fractions: tuple = (0.10, 0.35, 0.65, 0.95)  # filled-area fractions
     figure_dpi: int = 200
-    experiment: str = "experiment_1_uniform_K"   # -> outputs/<experiment>/{figures,data}/
+    experiment: str = "Experiment_1_P_2e-9_Symmetric"   # -> outputs/<experiment>/{figures,data}/
     sub_run: str | None = None        # sweep member -> outputs/<experiment>/runs/<sub_run>/
 
     def __post_init__(self):
-        if not EXPERIMENT_RE.match(self.experiment):
-            raise ValueError(f"experiment name {self.experiment!r} must follow "
-                             "experiment_<#>_<short_description>")
+        m = EXPERIMENT_RE.match(self.experiment)
+        if not m:
+            raise ValueError(f"experiment name {self.experiment!r} must be "
+                             "Experiment_<#>_P_<Kx>_Symmetric or Experiment_<#>_P_TOP_<Kx>_P_Bottom_<Kx>")
+        if not self.sub_run and self.experiment != self.name_for(m.group(1)):
+            raise ValueError(f"name {self.experiment!r} does not match the K values; "
+                             f"expected {self.name_for(m.group(1))!r}")
+
+    def name_for(self, number) -> str:
+        """Experiment name implied by this config's permeability (naming convention above)."""
+        if self.two_region:
+            return f"Experiment_{number}_P_TOP_{_k(self.K_top[0])}_P_Bottom_{_k(self.K_bottom[0])}"
+        return f"Experiment_{number}_P_{_k(self.K_xx)}_Symmetric"
 
     # ---------------- derived ----------------
     @property
@@ -125,7 +145,7 @@ class RTMConfig:
              f"K_bottom = diag({self.K_bottom[0]:.3g}, {self.K_bottom[1]:.3g}) m² (split y = W/2),  "
              if self.two_region else
              f"K = diag({self.K_xx:.0e}, {self.K_yy:.0e}) m² (lit. Table 1),  ")
-        return (k + f"φ = {self.phi:g} (lit.),  μ = {self.mu:g} Pa·s (resin only),  "
+        return (k + f"φ = {self.phi:g} (lit.),  μ = {self.mu:g} Pa·s (PR2032/PH3630 mixed),  "
                 f"Δp = {self.dp/1e3:.1f} kPa (p_vent = {self.p_vent/1e3:.2f} kPa abs),  "
                 f"placeholder port Ø = {self.gate_diameter*1e3:g} mm")
 
@@ -140,7 +160,7 @@ NEEDED_INPUTS = [
     ("thickness_h", "Part thickness [mm]", "not needed for fill time (2D, per unit thickness)"),
     ("gate_diameter / vent_diameter", "Port diameters [mm]", "PLACEHOLDER 10 mm"),
     ("inlet model", "Line vs point/semicircle gate", "PLACEHOLDER semicircular cut-out"),
-    ("mu", "Mixed resin+hardener viscosity at 25 C", "resin-only 1.65 Pa s"),
+    ("mu", "Mixed viscosity at actual 100:30.3 ratio / temp", "datasheet PH3630 midpoint 0.8375 Pa s"),
     ("K_xx, K_yy", "Measured permeability of 2-layer 14k preform", "literature Table 1: 2e-9, 1e-9 m^2"),
     ("phi", "Measured porosity / fibre volume fraction", "literature Table 1: 0.498"),
     ("weave, areal weight", "Fabric architecture", "unused until K/phi measured"),

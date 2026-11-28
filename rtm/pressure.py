@@ -8,7 +8,7 @@ Darcy velocity: u = -(K/mu) grad p   [m/s].  Note g = -u.n, i.e. g is the INFLOW
 
 `solve_pressure` is the stand-alone entry point for the team's MMS study: it takes the mesh,
 K, mu, an optional source f and Dirichlet/Neumann data, and returns p_h.  The FAN filling
-loop (fan.py) uses `assemble_cv_operator`, which assembles the SAME bilinear form once.
+loop (fan.py) calls this same `solve_pressure` at every step.
 """
 import numpy as np
 import ufl
@@ -46,7 +46,7 @@ def darcy_bilinear_form(V, K, mu):
 
 
 def solve_pressure(msh, K, mu, dirichlet, f=None, neumann=None, facet_tags=None,
-                   degree=1, petsc_options=None):
+                   degree=1, petsc_options=None, V=None):
     """Solve the Darcy pressure problem and return p_h (fem.Function).
 
     msh        : dolfinx mesh (coordinates in m)
@@ -58,8 +58,9 @@ def solve_pressure(msh, K, mu, dirichlet, f=None, neumann=None, facet_tags=None,
     f          : optional source [1/s] (float, callable, or UFL expr) - for MMS
     neumann    : optional list of (facet_tag, g); g = (K/mu) grad p . n [m/s]. Unlisted
                  boundaries are natural no-flux walls (g = 0).
+    V          : optional existing P1 space (so dof numbers match the caller's); else created
     """
-    V = fem.functionspace(msh, ("Lagrange", degree))
+    V = V if V is not None else fem.functionspace(msh, ("Lagrange", degree))
     fdim = msh.topology.dim - 1
     a, _, _ = darcy_bilinear_form(V, K, mu)
     v = ufl.TestFunction(V)
@@ -100,20 +101,3 @@ def darcy_velocity(p_h, K, mu):
     u = fem.Function(W)
     u.interpolate(fem.Expression(-(Kt / mu) * ufl.grad(p_h), W.element.interpolation_points))
     return u
-
-
-def assemble_cv_operator(V, K, mu):
-    """Return (A, area) for the FE/CV (median-dual) front tracker.
-
-    A    : scipy CSR stiffness of a(p, v) WITHOUT boundary conditions [m^2/(Pa s)]
-    area : median-dual control-volume area of each P1 node, |CV_i| = int phi_i dx [m^2]
-
-    For P1 triangles, (A p)_i equals the net Darcy OUTFLOW through the boundary of the
-    median-dual CV of node i (per unit thickness, m^2/s), so Q_i = -(A p)_i is a flux that
-    is exactly conservative across CV faces (sum over all CVs telescopes to the boundary flux).
-    """
-    a, _, _ = darcy_bilinear_form(V, K, mu)
-    A = fem.assemble_matrix(fem.form(a)).to_scipy().tocsr()
-    v = ufl.TestFunction(V)
-    area = fem.assemble_vector(fem.form(v * ufl.dx)).array.copy()
-    return A, area

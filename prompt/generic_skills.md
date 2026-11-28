@@ -46,10 +46,12 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
 
 ## 3. Naming convention for experiments and outputs
 
-- Name each experiment `experiment_<#>_<short_description>`:
+- Name each experiment by its permeability (P = in-plane permeability K_x in m², written in e-notation without leading zeros in the exponent, e.g. `2e-9`, `2.4e-9`, `2e-10`):
+  - **Symmetric** (same K everywhere): `Experiment_<#>_P_<Kx>_Symmetric`, e.g. `Experiment_1_P_2e-9_Symmetric`.
+  - **Two-region** (different K in the top and bottom halves): `Experiment_<#>_P_TOP_<Kx>_P_Bottom_<Kx>`, e.g. `Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9`.
   - `<#>` is a whole number, assigned in order. Numbers are only reused after the old experiment has been abandoned and its outputs deleted.
-  - `<short_description>` is snake_case, 1–4 words, and says what differs from the baseline. Symbols such as `K` may keep their case. Examples: `experiment_1_uniform_K`, `experiment_2_two_region_K_20pct_diff`.
-- Register each experiment in the `EXPERIMENTS` dict in `main.py`, with a comment saying what it tests and whether its values are measured, placeholder or HYPOTHETICAL. The name is checked against `EXPERIMENT_RE` in `rtm/config.py`.
+  - K_y is not in the name; it is listed for every experiment in `experiment_configuration.md`.
+- Register each experiment in the `EXPERIMENTS` dict in `main.py`, with a comment saying what it tests and whether its values are measured, placeholder or HYPOTHETICAL. `rtm/config.py` checks the name against `EXPERIMENT_RE` **and** against the K values in the config, so a name can never disagree with what was simulated.
 - Folder layout:
 
   ```
@@ -57,7 +59,7 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
     run_history.csv                  results/params, one row per run (all experiments)
     performance_log.csv              run times, one row per run (all experiments)
     geometry_check.png               utility output (utils/plot_geometry.py), not an experiment
-    experiment_<#>_<desc>/
+    Experiment_<#>_P_.../
       figures/  figN_<what>.png      PNG at 150 dpi or more; units on the axes; K, φ, μ, Δp in the caption
       data/     *.csv, summary.json  SI units, t = 0 when resin enters at the gate
       runs/<sub_run>/{figures,data}/ only for sweeps: one folder per sweep member
@@ -71,7 +73,7 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
 
 - dolfinx is not installed on the host. Run everything in the Docker image `dolfinx/dolfinx:stable` through `./run.sh`:
   - `./run.sh` runs experiment 1.
-  - `./run.sh --experiment 2` or `--experiment experiment_2_two_region_K` runs one experiment.
+  - `./run.sh --experiment 2` or `--experiment Experiment_2_P_2e-10_Symmetric` runs one experiment.
   - `./run.sh --all` runs every registered experiment.
 - Regenerate outputs with the code; never edit figures or CSVs by hand.
 
@@ -81,3 +83,12 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
 - Never invent [TBD] physical values. Make each one a named config parameter, label it PLACEHOLDER or HYPOTHETICAL on every figure, and list it as a needed input.
 - Do not load, overlay or fit experiment data, and do not run validation (ANSYS, video, MMS) unless a milestone prompt asks for it. The team owns that work.
 - Before overwriting or deleting outputs, check what is there. Keep superseded code under `legacy/`.
+
+## 6. Design principles (code)
+
+- **Start from the idea, then let FEniCSx solve it.** Write the physics as a weak form and use FEniCSx built-ins (`LinearProblem`, `fem.form`, `assemble_vector`, `dirichletbc`) rather than hand-written matrix slicing, PETSc set-up or custom linear algebra.
+- **Write as little code as possible.** Prefer a short, readable loop that mirrors the equations in the reference paper over a faster but harder-to-follow version. Only hand-write what FEniCSx does not provide (for example the FAN fill-fraction update).
+- **Simplicity over speed by default.** If a speed-up needs extra plumbing, ask the team first and keep the simple version as the reference; put the alternative in `legacy/` or behind a clearly named option.
+- **One solver path.** The pressure solve the team verifies with MMS (`solve_pressure`) is the same one the FAN loop uses, so verification covers the production code.
+- No fancy additions the team did not ask for (extra figures, CLI options, abstraction layers).
+

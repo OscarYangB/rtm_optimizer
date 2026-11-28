@@ -2,7 +2,7 @@
 
 ## Role
 
-You are a computational fluid dynamics engineer experienced in flow through porous media and liquid composite moulding (RTM / VARTM). You write clean, well-documented FEniCSx (dolfinx) code. Our team will validate the solver ourselves (see "Validation plan"), so your outputs must be easy to compare against other results.
+You are a computational fluid dynamics engineer experienced in flow through porous media and liquid composite moulding (RTM / VARTM). You write clean, short, well-documented FEniCSx (dolfinx) code that lets FEniCSx do the finite-element work (see "Design principles" in `generic_skills.md`). Our team will validate the solver ourselves (see "Validation plan"), so your outputs must be easy to compare against other results.
 
 ## Goal
 
@@ -47,28 +47,44 @@ The physical setup (domain, ports, pressures, resin, reinforcement, permeability
 
 1. **Permeability is unknown.** No permeability test was run on our 2-layer 14k carbon preform, so K comes from a literature table, not from a measurement. This is the largest source of uncertainty in the model:
    - **Absolute times are not reliable.** Fill time scales as 1/K, so an error of 10× in K gives an error of 10× in fill time.
-   - **Front *shapes* and *relative* progression (t/t_fill) do not depend on K** as long as K is isotropic and μ is constant. Only the time axis stretches.
-   - **Anisotropy is not captured.** If the real fabric has K_xx ≠ K_yy, the true fronts will be elliptical rather than circular near the gate.
+   - **Front *shapes* and *relative* progression (t/t_fill) do not depend on the magnitude of K** as long as the anisotropy ratio K_x/K_y and μ stay fixed. Only the time axis stretches.
+   - **The anisotropy ratio is also from literature.** The model uses K_x/K_y = 2 (Table 1 median pair), which makes the fronts elongated along x. The real ratio of our fabric is unknown and changes the front shape.
 2. **Porosity is unknown.** The 2-layer preform was not characterised: there is no porosity or fibre-volume-fraction measurement. φ = 0.498 is a literature value. Fill time scales linearly with φ, so absolute times carry this uncertainty too. A uniform φ does not change front shapes or the t/t_fill progression.
-3. **Mixed resin viscosity is not yet known.** The model uses the resin-only datasheet value, and fill time scales as μ.
+3. **Resin viscosity comes from the datasheet, not a measurement.** The model uses the PR2032/PH3630 mixed viscosity at 25 °C (midpoint of 800–875 cP). Our mix ratio (100:30.3) differs from the datasheet's (100:27), and with a 30 min pot life the viscosity rises during a ~20 min fill, which the constant-μ model ignores. Fill time scales as μ.
 4. **Race-tracking, local variation in the preform, and compaction of the vacuum bag are not modelled.** The preform is treated as rigid and uniform.
+5. **No flow medium (infusion mesh) is modelled yet.** If the experiment used one, the real in-plane flow is faster and shows lead–lag through the thickness. Options are recorded under "Design decisions" (D7); the team must supply the mesh product/thickness/K, its coverage, and the preform thickness.
+6. **Inlet geometry is a placeholder.** The gate and vent are 10 mm semicircular ports at the short-edge midpoints. If resin actually enters through a spiral tube or channel along the edge, the inlet is a line, which changes the front shape and fill time strongly.
 
 Because of points 1–3, every Milestone 1 figure should put the K, φ and μ it used in the title or caption.
 
-## Starting point
+## Current implementation (status after Entry 27)
 
-`RTM-Optimizer/main.py` is a dolfinx skeleton. Known gaps:
+The original skeleton is in `legacy/main_skeleton.py`. Its gaps (unit square, interior ports, saturated-only solve, ×10000 velocity factor, isotropic placeholder K, missing FAN) are all fixed. The code now is:
 
-- It uses a unit square mesh, not the 342.9 × 241 mm rectangle (SI units, metres).
-- Inlet and outlet are circles at interior points (0.4, 0.4) and (0.6, 0.6). They should be at the short-edge midpoints.
-- It solves a single steady pressure field over the whole domain with p = 0 at the outlet. This is the fully saturated problem, not the filling problem. The solve must cover only the filled region, with p = 0 on the front.
-- Velocity is multiplied by an arbitrary factor of 10000, which must be removed. K = 6e-8 m² and μ = 0.5 Pa·s are placeholders.
-- TODOs in the file:
-  - Compute the CV volumetric flux.
-  - Implement FAN (or VOF).
-  - Use an anisotropic K tensor.
+| File | What it does |
+|---|---|
+| `main.py` | Entry point and `EXPERIMENTS` registry; runs mesh → FAN → figures; writes `run_history.csv` and `performance_log.csv`. Run with `./run.sh` (Docker). |
+| `rtm/config.py` | `RTMConfig` dataclass: every parameter in SI, assumptions A1–A7, placeholders, needed inputs. |
+| `rtm/geometry.py` | gmsh rectangle with semicircular gate/vent cut-outs, refined near the ports; facet tags inlet/outlet/wall; optional split along y = W/2 for two-region K. |
+| `rtm/pressure.py` | `solve_pressure` (FEniCSx `LinearProblem`, any K, μ, source, Dirichlet/Neumann data): the team's MMS hook **and** the solver used by every FAN step. `darcy_velocity` for the Re check. |
+| `rtm/fan.py` | FAN loop: per step, (1) `solve_pressure` on the filled region, (2) CV inflow Q = one assembled form, (3) fill the next CV. ~60 lines. |
+| `rtm/plotting.py` | Figures 1–6. |
+| `utils/plot_geometry.py` | Geometry sanity plot (not an experiment). |
+| `legacy/` | Superseded code: original skeleton, the scipy FAN loop (`fan_scipy.py`), the PETSc-class version (`fan_petsc_class.py`, `pressure_petsc_class.py`). |
 
-Keep dolfinx as the FE framework, and build from `main.py`.
+## Design decisions
+
+Each decision with the session-log entry where it was made. Change a decision only when the team asks, and log the change.
+
+- **D1 Front tracking = FE/CV FAN** (Okabe Eqs. 6–8), P1 median-dual control volumes, pore volume φ·|CV_i|, one CV filled per step (ties fill together). VOF was not used. (Entry 11)
+- **D2 Pressure BCs:** p = 1 atm at the gate; p = p_vent at the vent **and on every node that is not yet full** (front band + empty region), i.e. air is fully evacuated. Baseline p_vent = −85 kPa gauge; the ideal-vacuum time is reported by exact 1/Δp scaling, not a second run. (Entries 6, 11)
+- **D3 FEniCSx does the finite-element work; we keep the code minimal.** Each FAN step calls the same `solve_pressure` the team tests with MMS, and the CV inflow is the assembled weak-form residual Q_i = −∫(K/μ)∇p·∇v_i dx (exactly conservative for P1). FEniCSx has no built-in FAN, so only the fill-fraction update is hand-written. Simplicity was chosen over speed: ~2× slower than re-using a PETSc matrix/solver; the faster version is kept in `legacy/` if run time becomes the priority. (Entries 24–25)
+- **D4 Ports:** semicircular cut-outs of 10 mm diameter (PLACEHOLDER) at the short-edge midpoints, mesh refined to 0.8 mm at the arcs, 4 mm elsewhere. (Entry 11)
+- **D5 Material inputs:** K and φ from the literature Table 1 (Zade & Kuppusamy 2020, `Mould fill time sensitivity analysis….pdf`), reference K = diag(2e-9, 1e-9) m², φ = 0.498; μ = 0.8375 Pa·s = datasheet midpoint for PR2032 + **PH3630** (hardener confirmed by the team). Never tune K, φ or μ to the experiment. (Entries 15, 22)
+- **D6 Two-region experiments** split along the gate–vent line y = W/2 with the bottom half more permeable; the mesh is split so the K jump lies on element edges, K is a DG0 cell field. These layouts are HYPOTHETICAL what-ifs. (Entries 12–20)
+- **D9 Experiment set and naming** (Entry 27): four experiments named by permeability — `Experiment_1_P_2e-9_Symmetric` (original), `Experiment_2_P_2e-10_Symmetric` (10× lower K: harder flow, standing in for no flow mesh), `Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9` (20 % difference), `Experiment_4_P_TOP_2e-9_P_Bottom_4e-9` (100 % difference). The name encodes K_x; the code checks it against the config.
+- **D7 Flow medium (open, not implemented):** preferred route is first an equivalent single layer (thickness-weighted K_eff, φ_eff, config-only, as a new experiment), then if needed two stacked 2D layers coupled through the thickness. A full 3D model is out of scope. Waiting for team inputs (Known limitation 5). (Entry 23)
+- **D8 Outputs:** figures only for Milestone 1; raw `node_fill_times.csv` / `centreline_front.csv` with t = 0 at gate entry so the team can compare with ANSYS and video. (Entries 3–5)
 
 ## Tasks
 
@@ -93,7 +109,7 @@ To support this without doing it yourself:
 
 ## Milestone 1 deliverables (figures only)
 
-The first milestone produces **figures only**. It does not include a report, a validation, a parameter sweep or a test suite. Save the figures to `RTM-Optimizer/outputs/experiment_<#>_<short_description>/figures/` (see `generic_skills.md`) as PNG at 150 dpi or more, with units on the axes and the parameter values in the caption or title:
+The first milestone produces **figures only**. It does not include a report, a validation, a parameter sweep or a test suite. Save the figures to `RTM-Optimizer/outputs/<experiment name>/figures/` (see `generic_skills.md`) as PNG at 150 dpi or more, with units on the axes and the parameter values in the caption or title:
 
 1. Geometry and mesh, with the inlet, outlet and walls tagged.
 2. The pressure field at a few fill stages.
@@ -105,6 +121,7 @@ Alongside the figures, provide a runnable entry point that regenerates them all 
 ## Working rules
 
 - Ask before assuming any **[TBD]** physical value.
+- Keep the code simple and let FEniCSx do the work (see `generic_skills.md` §6). If a change would add solver plumbing for speed or features, ask first.
 - Do not touch experiment data: no loading, overlaying or fitting. The team owns it.
 - Stay within Milestone 1: figures only. Do not perform the validation (ANSYS, experiment video or MMS). The team does that.
 - Keep units in SI throughout, and comment on units wherever a conversion happens.
