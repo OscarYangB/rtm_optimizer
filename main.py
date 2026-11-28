@@ -26,8 +26,9 @@ import ufl
 from dolfinx import fem, mesh as dmesh
 
 from rtm.config import RTMConfig, NEEDED_INPUTS, OUTPUTS_ROOT, EXPERIMENT_RE
-from rtm.geometry import build_mesh, INLET, OUTLET, WALL, TOP, BOTTOM
+from rtm.geometry import build_mesh, INLET, OUTLET, WALL
 from rtm.fan import run_fan
+from rtm.pressure import permeability
 from rtm import plotting
 
 # Registered experiments: name -> config overrides. Names follow
@@ -69,19 +70,6 @@ def resolve_experiment(key: str) -> str:
     if key not in EXPERIMENTS:
         raise SystemExit(f"unknown experiment {key!r}; registered: {list(EXPERIMENTS)}")
     return key
-
-
-def permeability(cfg, msh, cell_tags):
-    """UFL permeability tensor [m^2]: uniform 2x2 constant, or cell-wise (DG0) two-region."""
-    if not cfg.two_region:
-        return cfg.K
-    Q = fem.functionspace(msh, ("DG", 0))
-    kx, ky = fem.Function(Q), fem.Function(Q)
-    for tag, (Kx, Ky) in ((TOP, cfg.K_top), (BOTTOM, cfg.K_bottom)):
-        kx.x.array[cell_tags.find(tag)] = Kx
-        ky.x.array[cell_tags.find(tag)] = Ky
-    assert np.all(kx.x.array > 0), "every cell needs a region tag"
-    return ufl.as_matrix([[kx, 0], [0, ky]])   # diagonal, zero off-diagonal (A3)
 
 
 def append_history(path, row):

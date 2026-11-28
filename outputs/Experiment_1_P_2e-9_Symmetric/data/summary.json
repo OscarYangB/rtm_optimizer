@@ -37,13 +37,13 @@
     "dp_ideal": 101325.0
   },
   "run_time": {
-    "mesh_s": 0.49572941998485476,
+    "mesh_s": 0.6925259999698028,
     "assembly_s": 0.0,
-    "fan_solve_s": 258.5029049110017,
-    "plotting_s": 2.0961964100133628,
-    "total_s": 262.660577283008,
-    "solver_total_s": 258.5029049110017,
-    "per_fan_step_ms": 36.07856314180065
+    "fan_solve_s": 260.9397784009925,
+    "plotting_s": 2.14612995198695,
+    "total_s": 265.4760865860153,
+    "solver_total_s": 260.9397784009925,
+    "per_fan_step_ms": 36.41867109574215
   },
   "fill_time_baseline_s": 345.7390459616146,
   "fill_time_ideal_vacuum_s": 290.0352223709572,

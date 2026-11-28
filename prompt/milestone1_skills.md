@@ -11,7 +11,7 @@ Build a 2D PDE solver that simulates resin filling a rectangular fibre preform, 
 1. **How the flow front progresses.** Draw the flow front as a set of lines (isochrones) on the 2D domain, one line per time stamp, and colour each line by its time using a continuous colormap with a colourbar in seconds. Draw one isochrone every **1 min (60 s)**. Our experiment takes about **20 min** to fill, so expect about 20 lines. The number of lines should follow the solver's own fill time; do not fix it at 20. Make the interval a config parameter (`isochrone_interval_s = 60`). Line spacing shows front speed: widely spaced lines mean the front is moving fast, and closely spaced lines mean it is slow.
 2. **Fill time**: the total fill time, plus when each part of the domain fills. The colour-coded isochrone plot answers both: the colour of the line passing through a point is the time at which that point filled.
 
-Part II (numerical-method study, optimisation) is out of scope. Do not start it.
+Part II (numerical-method study, optimisation) is out of scope, except for the objective-function interface `rtm/objective.py` (Entry 28). The team implements the genetic algorithm itself; do not write optimisation code unless asked.
 
 ## Reference model
 
@@ -57,7 +57,7 @@ The physical setup (domain, ports, pressures, resin, reinforcement, permeability
 
 Because of points 1–3, every Milestone 1 figure should put the K, φ and μ it used in the title or caption.
 
-## Current implementation (status after Entry 27)
+## Current implementation (status after Entry 28)
 
 The original skeleton is in `legacy/main_skeleton.py`. Its gaps (unit square, interior ports, saturated-only solve, ×10000 velocity factor, isotropic placeholder K, missing FAN) are all fixed. The code now is:
 
@@ -69,6 +69,7 @@ The original skeleton is in `legacy/main_skeleton.py`. Its gaps (unit square, in
 | `rtm/pressure.py` | `solve_pressure` (FEniCSx `LinearProblem`, any K, μ, source, Dirichlet/Neumann data): the team's MMS hook **and** the solver used by every FAN step. `darcy_velocity` for the Re check. |
 | `rtm/fan.py` | FAN loop: per step, (1) `solve_pressure` on the filled region, (2) CV inflow Q = one assembled form, (3) fill the next CV. ~60 lines. |
 | `rtm/plotting.py` | Figures 1–6. |
+| `rtm/objective.py` | Part II interface for the team's GA: `objective(design) -> fill time [s]` (minimise; inf if the fill stalls) and `simulate(design) -> dict` (fill times, run time, node fill times). `design` = RTMConfig overrides in SI. Writes no files. |
 | `utils/plot_geometry.py` | Geometry sanity plot (not an experiment). |
 | `legacy/` | Superseded code: original skeleton, the scipy FAN loop (`fan_scipy.py`), the PETSc-class version (`fan_petsc_class.py`, `pressure_petsc_class.py`). |
 
@@ -82,6 +83,7 @@ Each decision with the session-log entry where it was made. Change a decision on
 - **D4 Ports:** semicircular cut-outs of 10 mm diameter (PLACEHOLDER) at the short-edge midpoints, mesh refined to 0.8 mm at the arcs, 4 mm elsewhere. (Entry 11)
 - **D5 Material inputs:** K and φ from the literature Table 1 (Zade & Kuppusamy 2020, `Mould fill time sensitivity analysis….pdf`), reference K = diag(2e-9, 1e-9) m², φ = 0.498; μ = 0.8375 Pa·s = datasheet midpoint for PR2032 + **PH3630** (hardener confirmed by the team). Never tune K, φ or μ to the experiment. (Entries 15, 22)
 - **D6 Two-region experiments** split along the gate–vent line y = W/2 with the bottom half more permeable; the mesh is split so the K jump lies on element edges, K is a DG0 cell field. These layouts are HYPOTHETICAL what-ifs. (Entries 12–20)
+- **D10 Optimisation interface** (Entry 28): the objective is the simulated total fill time (baseline vacuum), to be minimised; one call = one mesh + full FAN run, no outputs. The GA and the choice of design variables belong to the team. Gate/vent positions are not config fields yet.
 - **D9 Experiment set and naming** (Entry 27): four experiments named by permeability — `Experiment_1_P_2e-9_Symmetric` (original), `Experiment_2_P_2e-10_Symmetric` (10× lower K: harder flow, standing in for no flow mesh), `Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9` (20 % difference), `Experiment_4_P_TOP_2e-9_P_Bottom_4e-9` (100 % difference). The name encodes K_x; the code checks it against the config.
 - **D7 Flow medium (open, not implemented):** preferred route is first an equivalent single layer (thickness-weighted K_eff, φ_eff, config-only, as a new experiment), then if needed two stacked 2D layers coupled through the thickness. A full 3D model is out of scope. Waiting for team inputs (Known limitation 5). (Entry 23)
 - **D8 Outputs:** figures only for Milestone 1; raw `node_fill_times.csv` / `centreline_front.csv` with t = 0 at gate entry so the team can compare with ANSYS and video. (Entries 3–5)

@@ -15,6 +15,8 @@ import ufl
 from dolfinx import fem, default_scalar_type
 from dolfinx.fem.petsc import LinearProblem
 
+from .geometry import TOP, BOTTOM
+
 
 def _as_tensor(msh, K):
     """K: scalar, 2x2 nested list/array, or a UFL expression -> UFL 2x2 tensor [m^2]."""
@@ -101,3 +103,16 @@ def darcy_velocity(p_h, K, mu):
     u = fem.Function(W)
     u.interpolate(fem.Expression(-(Kt / mu) * ufl.grad(p_h), W.element.interpolation_points))
     return u
+
+
+def permeability(cfg, msh, cell_tags):
+    """UFL permeability tensor [m^2]: uniform 2x2 constant, or cell-wise (DG0) two-region."""
+    if not cfg.two_region:
+        return cfg.K
+    Q = fem.functionspace(msh, ("DG", 0))
+    kx, ky = fem.Function(Q), fem.Function(Q)
+    for tag, (Kx, Ky) in ((TOP, cfg.K_top), (BOTTOM, cfg.K_bottom)):
+        kx.x.array[cell_tags.find(tag)] = Kx
+        ky.x.array[cell_tags.find(tag)] = Ky
+    assert np.all(kx.x.array > 0), "every cell needs a region tag"
+    return ufl.as_matrix([[kx, 0], [0, ky]])   # diagonal, zero off-diagonal (A3)

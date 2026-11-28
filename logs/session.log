@@ -729,3 +729,53 @@ RESULTS (mu = 0.8375 Pa s, phi = 0.498, dp = 85 kPa):
 - Observed experiment (~20 min) lies between exp 1 (5.8 min) and exp 2 (57.6 min).
 
 STATUS: done.
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 28 (objective-function interface for GA)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim, with performance_log.csv line 14 selected):
+We want to optimize it using genertic algorithm and We are going to implement itself can you return the objective function in an interface and not do anything for now. we are going to manullay implement genetic algorithm to optimizing the simulation time
+
+DECISIONS:
+- No GA code written (team implements it). Only an interface.
+- "Simulation time" read as the simulated total FILL time (minimise); the wall-clock run time is
+  returned too by simulate() in case that was meant. Flagged to the user.
+- Design = dict of RTMConfig overrides (SI). Chromosome decoding is the team's.
+- objective(design) -> fill_time [s], inf if the front stalls; simulate(design) -> dict.
+- Evaluations use sub_run="objective": no experiment folder, no name check, no files written.
+- permeability() moved from main.py to rtm/pressure.py so rtm/objective.py does not import main.
+- Gate/vent positions are fixed in rtm/geometry.py (not design variables yet) - flagged.
+
+FILES: NEW rtm/objective.py; rtm/pressure.py (+permeability); main.py (imports);
+  prompt/milestone1_skills.md (Part II note, implementation table, D10).
+
+RESULTS (smoke test only, coarse mesh h_far = 20 mm, h_port = 4 mm, 358 nodes):
+- symmetric reference K: fill 340.3 s (fine mesh 345.7 s, -1.6 %), 4.9 s per evaluation.
+- two-region 2e-9 / 4e-9: fill 258.3 s (fine mesh 261.4 s).
+- Default mesh costs ~4.5 min per evaluation -> a GA of e.g. 20 x 30 = 600 evaluations would take
+  ~45 h; a coarser mesh (passed in the design dict) is ~50x cheaper. Flagged to the user.
+- No experiment outputs, run_history or performance_log rows written.
+
+STATUS: done; team to implement the GA and choose design variables.
+
+--------------------------------------------------------------------------------
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 29 (full rerun + checks)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you rerun and make sure everythign is working
+
+ACTIONS: saved Entry-27 node_fill_times.csv as reference (scratchpad); ./run.sh --all; then
+  rtm.objective.simulate({}) on the default mesh and a coarse-mesh objective() for experiment 4's K.
+
+RESULTS (all checks passed, no errors):
+- Per-node fill times identical to Entry 27 (max difference 0.0 s) for all four experiments; every
+  node filled (no stall).
+- Experiment_1_P_2e-9_Symmetric 345.7 s (solver 260.9 s, total 265.5 s, 36.42 ms/step)
+- Experiment_2_P_2e-10_Symmetric 3457.4 s (solver 254.4 s, total 258.6 s, 35.51 ms/step)
+- Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9 322.8 s (solver 277.7 s, total 282.7 s, 38.55 ms/step)
+- Experiment_4_P_TOP_2e-9_P_Bottom_4e-9 261.4 s (solver 279.8 s, total 285.3 s, 38.84 ms/step)
+- Figures regenerated: 4 + 4 + 6 + 6 = 20 PNGs. run_history.csv and performance_log.csv: 4 rows each.
+- objective interface: simulate({}) fill 345.7390459616146 s = Experiment 1 exactly (7186 nodes,
+  264.2 s run); coarse two-region objective 258.26 s (same as Entry 28).
+
+STATUS: done; everything working.
