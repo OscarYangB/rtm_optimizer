@@ -911,3 +911,32 @@ RESULTS (Experiment 1, placement 1; time to 95 % full / wall time to 99 % full):
 CONCLUSION: feasible but not similar performance at similar accuracy; not converged at 2 mm; port
   geometry per GA layout would need gmsh -> gmshToFoam meshing; weld line would need one tracer
   field per gate. Recommended to keep FEniCSx FAN. Prototype kept in scratchpad only.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 35 (push milestone1)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+how can i push my latest changes to milestone 1?
+
+ANSWER: branch milestone1 is 1 commit ahead of origin/milestone1 (d8da2a5 "Add Faster solution"),
+  working tree clean apart from this log entry; push with `git push origin milestone1`.
+  Note: legacy/ is in .gitignore, so the legacy solver versions are local only.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 36 (MMS verification)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you implement method of manufactured solutions for us to validate the FEA Solver?
+ACTIONS: utils/mms.py (new) verifies rtm.pressure.solve_pressure (= DarcySolver used by FAN) on the
+  real gmsh geometry, real K (permeability(): uniform anisotropic / two-region DG0), Dirichlet p_e on
+  port arcs, natural no-flux walls. p_e = p_vent + dp/2 (1 + 0.6 cos(pi x/L) cos(2 pi y/W)
+  + 0.3 cos(3 pi x/L) cos(4 pi y/W)): dp/dn = 0 on walls and on y = W/2 (flux continuous across the K
+  jump); f = -div(K/mu grad p_e) by UFL. Meshes h_far = 16, 8, 4, 2 mm (h_port = h_far/5).
+  run.sh now also runs utility scripts: ./run.sh utils/mms.py (~17 s).
+RESULTS (relative errors; rates between successive meshes):
+  uniform K, placement 1:   L2 7.87e-3 -> 1.26e-4 (rates 2.00 1.91 2.06), H1 1.83e-1 -> 2.33e-2 (0.98 0.99 1.00)
+  two-region K, exp 4, P1:  L2 8.22e-3 -> 1.30e-4 (2.03 2.04 1.92),       H1 (0.99 1.00 0.99)
+  uniform K, placement 2:   L2 7.72e-3 -> 1.24e-4 (1.92 2.06 1.98),       H1 (0.98 0.99 1.00)
+  Expected P1 rates 2 (L2) and 1 (H1): PASS. Production mesh (4 mm): L2 rel ~5e-4.
+  Outputs: outputs/mms/mms_convergence.csv, outputs/mms/mms_convergence.png.
+  Docs: milestone1_skills (MMS item, file table), generic_skills §4, §5.

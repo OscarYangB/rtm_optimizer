@@ -78,6 +78,7 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
   - `./run.sh` runs experiment 1.
   - `./run.sh --experiment 2` or `--experiment Experiment_2_P_2e-10_Symmetric` runs one experiment.
   - `./run.sh --all` runs every registered experiment.
+  - `./run.sh utils/<script>.py` runs a utility script instead of `main.py`, e.g. `./run.sh utils/mms.py` (MMS verification, writes `outputs/mms/`).
   - `--placement 2` (or the full placement name) picks the port layout, default 1; `--all-placements` runs every layout and writes `outputs/placement_comparison.csv`. E.g. `./run.sh --all --all-placements` (all 8 runs in parallel, a few minutes).
   - Runs execute in parallel, one process per run (`--workers`, default = number of CPU cores; `--workers 1` runs them one after another). The reference experiment runs first because experiments 3–4 overlay it. Run times in `performance_log.csv` are measured while other runs share the machine.
 - Regenerate outputs with the code; never edit figures or CSVs by hand.
@@ -86,7 +87,7 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
 
 - Use SI units throughout. Comment every unit conversion (for example, "mm only for display").
 - Never invent [TBD] physical values. Make each one a named config parameter, label it PLACEHOLDER or HYPOTHETICAL on every figure, and list it as a needed input.
-- Do not load, overlay or fit experiment data, and do not run validation (ANSYS, video, MMS) unless a milestone prompt asks for it. The team owns that work.
+- Do not load, overlay or fit experiment data, and do not run validation (ANSYS, video) unless a milestone prompt asks for it. The team owns that work. Exception: the team asked for the MMS verification of the pressure solver (Entry 36): `./run.sh utils/mms.py`.
 - Before overwriting or deleting outputs, check what is there. Keep superseded code under `legacy/`.
 
 ## 6. Design principles (code)
