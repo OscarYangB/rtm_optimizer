@@ -20,10 +20,11 @@ def _caption(fig, cfg, extra=""):
 
 
 def _ports(ax, cfg, legend=True):
-    ax.plot(0, cfg.W / 2 * MM, "o", ms=9, mfc="tab:red", mec="k", zorder=5,
-            label="inlet (gate), p = 1 atm")
-    ax.plot(cfg.L * MM, cfg.W / 2 * MM, "s", ms=9, mfc="tab:blue", mec="k", zorder=5,
-            label=f"outlet (vent), p = {cfg.p_vent/1e3:.2f} kPa abs")
+    g, v = np.array(cfg.gates) * MM, np.array(cfg.vents) * MM
+    ax.plot(g[:, 0], g[:, 1], "o", ms=9, mfc="tab:red", mec="k", zorder=5, ls="none",
+            label=f"inlet (gate) x{len(g)}, p = 1 atm")
+    ax.plot(v[:, 0], v[:, 1], "s", ms=9, mfc="tab:blue", mec="k", zorder=5, ls="none",
+            label=f"outlet (vent) x{len(v)}, p = {cfg.p_vent/1e3:.2f} kPa abs")
     ax.add_patch(Rectangle((0, 0), cfg.L * MM, cfg.W * MM, fill=False, ec="k", lw=1.2))
     if cfg.two_region:  # permeability interface + region labels
         ax.plot([0, cfg.L * MM], [cfg.W / 2 * MM] * 2, color="crimson", ls="--", lw=1.0, zorder=4)
@@ -50,11 +51,12 @@ def fig_mesh(path, tri, boundary_segments, cfg, n_nodes, n_cells):
             for s in segs:
                 a.plot(s[:, 0] * MM, s[:, 1] * MM, color=TAG_COLOURS[tag], lw=2.2)
     _axes(ax, cfg)
-    r = 25  # zoom half-width [mm]
-    axz.set_xlim(-2, 2 * r); axz.set_ylim(cfg.W / 2 * MM - r, cfg.W / 2 * MM + r)
+    r = 25  # zoom half-width [mm], around the first gate
+    gx, gy = np.array(cfg.gates[0]) * MM
+    axz.set_xlim(gx - r, gx + r); axz.set_ylim(gy - r, gy + r)
     axz.set_aspect("equal"); axz.set_xlabel("x [mm]"); axz.set_ylabel("y [mm]")
     axz.set_title("zoom: gate refinement", fontsize=10)
-    ax.add_patch(Rectangle((-2, cfg.W / 2 * MM - r), 2 * r + 2, 2 * r, fill=False, ec="k", ls="--"))
+    ax.add_patch(Rectangle((gx - r, gy - r), 2 * r, 2 * r, fill=False, ec="k", ls="--"))
     handles = [Line2D([], [], color=TAG_COLOURS[t], lw=3, label=f"tag {t}: {TAG_NAMES[t]}")
                for t in (INLET, OUTLET, WALL)]
     ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3, fontsize=9)
@@ -81,7 +83,7 @@ def fig_pressure(path, tri, snaps, t_fill, cfg):
         ax.set_title(f"t = {s['t']:.0f} s ({s['t']/60:.1f} min), "
                      f"{100*s['frac']:.0f} % of area filled", fontsize=10)
     cax = fig.add_axes([0.87, 0.15, 0.018, 0.7])
-    cb = fig.colorbar(cs, cax=cax, ticks=np.arange(20, 101, 10))
+    cb = fig.colorbar(cs, cax=cax, ticks=np.arange(10, 101, 10))
     cb.set_label("pressure p [kPa abs]  (grey = unfilled, p = p_vent; white = flow front)")
     fig.suptitle("Pressure field in the filled region at four fill stages (baseline vacuum)",
                  fontsize=13)
@@ -90,7 +92,16 @@ def fig_pressure(path, tri, snaps, t_fill, cfg):
     fig.savefig(path, dpi=cfg.figure_dpi); plt.close(fig)
 
 
-def fig_isochrones(path, tri, t_fill, t_total, t_ideal, cfg):
+def objectives_text(o):
+    """The four optimisation objectives (Okabe 2017 Sec. 2.2) as a short multi-line label."""
+    pv = o["pore_volume_m2"]
+    return (f"fill time {o['fill_time_s']:.0f} s\n"
+            + "\n".join(f"{k} {o[n]:.3g} m² ({100*o[n]/pv:.1f} % of pore vol.)"
+                        for k, n in (("dry spot", "dry_spot_m2"), ("weld line", "weld_line_m2"),
+                                     ("wasted resin", "wasted_resin_m2"))))
+
+
+def fig_isochrones(path, tri, t_fill, t_total, t_ideal, cfg, weld_xy=None, objectives=None):
     dt = cfg.isochrone_interval_s
     levels = np.arange(dt, t_total, dt)   # number of lines follows the solver's fill time
     fig, ax = plt.subplots(figsize=(11, 8.4))
@@ -101,8 +112,14 @@ def fig_isochrones(path, tri, t_fill, t_total, t_ideal, cfg):
     step = max(1, int(np.ceil(len(levels) / 12)))     # label at most ~12 lines (in min)
     ax.clabel(cs, levels=levels[step - 1::step], fmt=lambda v: f"{v/60:.0f} min",
               fontsize=7.5, inline=True)
+    if weld_xy is not None and len(weld_xy):
+        ax.plot(weld_xy[:, 0] * MM, weld_xy[:, 1] * MM, "x", color="crimson", ms=5, ls="none",
+                zorder=6, label="weld-line nodes")
+    if objectives is not None:
+        ax.text(0.01, 0.99, objectives_text(objectives), transform=ax.transAxes, va="top",
+                fontsize=8.5, zorder=7, bbox=dict(fc="w", ec="0.4", alpha=0.9))
     _ports(ax, cfg); _axes(ax, cfg)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.09), ncol=2, fontsize=9)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.09), ncol=3, fontsize=9)
     sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
     cb = fig.colorbar(sm, ax=ax, shrink=0.75, pad=0.02)
     cb.set_label("fill time t [s]  (t = 0: resin enters at gate)")
@@ -230,7 +247,8 @@ def fig_sweep_shapes(path, runs, cfg):
         cs = ax.tricontour(r["tri"], r["t_fill"] / r["t_total"], levels=np.arange(0.1, 1.0, 0.1),
                            cmap="viridis", norm=Normalize(0, 1), linewidths=1.2)
         ax.add_patch(Rectangle((0, 0), cfg.L * MM, cfg.W * MM, fill=False, ec="k"))
-        ax.plot(0, cfg.W / 2 * MM, "o", mfc="tab:red", mec="k"); ax.plot(cfg.L * MM, cfg.W / 2 * MM, "s", mfc="tab:blue", mec="k")
+        for (x, y) in cfg.gates: ax.plot(x * MM, y * MM, "o", mfc="tab:red", mec="k")
+        for (x, y) in cfg.vents: ax.plot(x * MM, y * MM, "s", mfc="tab:blue", mec="k")
         ax.set_aspect("equal"); ax.set_xlabel("x [mm]")
         ax.set_title(f"Kx={r['Kx']:.0e}, Ky={r['Ky']:.0e} m²\nKx/Ky = {r['Kx']/r['Ky']:.1f}, "
                      f"t_fill = {r['t_total']/60:.1f} min", fontsize=9)

@@ -3,7 +3,7 @@
 Idea: every mesh node i owns a small control volume (CV) of pore volume Vp_i = phi * |CV_i|
 (A7 porosity fix) and a fill fraction f_i in [0, 1]. Repeat until every CV is full:
 
-  1. Solve the Darcy pressure on the filled region (FEniCSx, `solve_pressure`):
+  1. Solve the Darcy pressure on the filled region (FEniCSx, `DarcySolver`, built once):
         p = p_inlet at the gate;  p = p_vent at the vent and at every node not yet full (A5).
   2. Resin flowing into each CV (FEniCSx, assemble one form):
         Q_i = -int (K/mu) grad p . grad v_i dx      [m^2/s, per unit thickness]
@@ -11,15 +11,24 @@ Idea: every mesh node i owns a small control volume (CV) of pore volume Vp_i = p
   3. Advance time so the next CV just fills (the only hand-written part; FEniCSx has no FAN):
         dt = min over front nodes of (1 - f_i) Vp_i / Q_i,   f_i += Q_i dt / Vp_i
 
+The four optimisation targets of Okabe et al. 2017, Sec. 2.2 are recorded during the loop
+(volumes are pore volumes per unit thickness [m^2], A7; multiply by thickness h for m^3):
+  fill time     t when every node is full                                          [s]
+  dry spot      sum (1 - f_i) Vp_i over all nodes when resin first reaches a vent  (Eq. 9)
+  weld line     sum Vp_i of nodes filled where fronts from DIFFERENT gates meet: each node
+                inherits the gate label of most of its already-filled neighbours, and is a weld
+                node if its filled neighbours carry two or more labels (Fig. 1b). Needs >= 2 gates.
+  wasted resin  resin that flows out through filled vent nodes, sum Q_i dt, until the part is full
+
 Time convention: t = 0 when resin enters at the gate; seconds.
-(Earlier versions: legacy/fan_scipy.py, legacy/fan_petsc_class.py.)
+(Earlier versions: legacy/fan_scipy.py, legacy/fan_petsc_class.py, legacy/fan_linearproblem.py.)
 """
 import time
 import numpy as np
 import ufl
 from dolfinx import fem
 
-from .pressure import solve_pressure, _as_tensor
+from .pressure import DarcySolver, _as_tensor
 
 
 def run_fan(V, K, gate, vent, cfg, snapshot_fracs=(), log=print):
@@ -28,26 +37,35 @@ def run_fan(V, K, gate, vent, cfg, snapshot_fracs=(), log=print):
     K = _as_tensor(msh, K)                                     # 2x2 UFL tensor [m^2]
     area = fem.assemble_vector(fem.form(v * ufl.dx)).array     # |CV_i| [m^2]
     Vp = cfg.phi * area                                        # pore volume [m^2]
+    darcy = DarcySolver(V, K, cfg.mu)                          # forms, matrix, LU set up once
+    p = fem.Function(V)
+    q_form = fem.form(-ufl.inner(K / cfg.mu * ufl.grad(p), ufl.grad(v)) * ufl.dx)
 
     n = area.size
     f = np.zeros(n); filled = np.zeros(n, bool); t_fill = np.full(n, np.inf)
     f[gate] = 1.0; filled[gate] = True; t_fill[gate] = 0.0
     is_vent = np.zeros(n, bool); is_vent[vent] = True
 
+    # gate label of every node (-1 = not filled yet); a gate node belongs to its nearest gate
+    cells = V.dofmap.list                                      # (n_cells, 3) node numbers
+    xy = V.tabulate_dof_coordinates()[gate, :2]
+    label = np.full(n, -1)
+    label[gate] = np.argmin([np.hypot(*(xy - g).T) for g in cfg.gates], axis=0)
+    weld = np.zeros(n, bool)
+    dry_spot, wasted = np.nan, 0.0
+
     t, step, snaps = 0.0, 0, []
     todo_snaps = sorted(snapshot_fracs)
     tic = time.time()
     while not filled.all():
         # 1. pressure on the filled region [Pa abs]
-        p = solve_pressure(msh, K, cfg.mu, V=V, dirichlet=[
-            (gate, cfg.p_inlet),
-            (np.flatnonzero(is_vent | ~filled), cfg.p_vent)])
+        p.x.array[:] = darcy.solve([(gate, cfg.p_inlet),
+                                    (np.flatnonzero(is_vent | ~filled), cfg.p_vent)]).x.array
         if step == 0:
             p_first = p.x.array.copy()                         # for the Reynolds check
 
         # 2. net resin inflow into every CV [m^2/s]
-        Q = -fem.assemble_vector(fem.form(
-            ufl.inner(K / cfg.mu * ufl.grad(p), ufl.grad(v)) * ufl.dx)).array
+        Q = fem.assemble_vector(q_form).array
 
         # 3. fill the next CV
         front = ~filled & (Q > 0)
@@ -57,8 +75,19 @@ def run_fan(V, K, gate, vent, cfg, snapshot_fracs=(), log=print):
         dt = np.min((1 - f[front]) * Vp[front] / Q[front])
         f[front] += Q[front] * dt / Vp[front]
         t += dt
+        wasted += Q[is_vent & filled].clip(min=0).sum() * dt   # resin leaving through vents
         newly = front & (f >= 1 - 1e-10)                       # ties fill together
+
+        # weld line: count each new node's filled neighbours per gate label
+        nb = np.array([np.bincount(cells.ravel(), minlength=n,
+                                   weights=np.repeat((label[cells] == g).any(1), 3))
+                       for g in range(len(cfg.gates))])
+        label[newly] = nb[:, newly].argmax(0)
+        weld[newly] = (nb[:, newly] > 0).sum(0) >= 2
+
         f[newly] = 1.0; filled[newly] = True; t_fill[newly] = t
+        if np.isnan(dry_spot) and filled[is_vent].any():       # resin reaches a vent
+            dry_spot = ((1 - f) * Vp).sum()
         step += 1
 
         frac = area[filled].sum() / area.sum()                 # filled area fraction
@@ -69,4 +98,6 @@ def run_fan(V, K, gate, vent, cfg, snapshot_fracs=(), log=print):
             log(f"[FAN] step {step:5d}  t = {t:7.1f} s  filled {100*frac:5.1f} %  "
                 f"({time.time()-tic:.0f} s wall)")
     log(f"[FAN] done: {step} steps, fill time {t:.1f} s, wall {time.time()-tic:.0f} s")
-    return dict(t_fill=t_fill, t_total=t, steps=step, snapshots=snaps, p_first=p_first)
+    return dict(t_fill=t_fill, t_total=t, steps=step, snapshots=snaps, p_first=p_first,
+                dry_spot=dry_spot, weld_line=Vp[weld].sum(), wasted_resin=wasted,
+                weld=weld, label=label, pore_volume=Vp.sum())

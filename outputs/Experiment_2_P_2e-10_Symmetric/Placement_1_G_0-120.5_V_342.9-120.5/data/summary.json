@@ -1,0 +1,89 @@
+{
+  "config": {
+    "L": 0.3429,
+    "W": 0.241,
+    "thickness_h": null,
+    "gates": [
+      [
+        0.0,
+        0.1205
+      ]
+    ],
+    "vents": [
+      [
+        0.3429,
+        0.1205
+      ]
+    ],
+    "gate_diameter": 0.01,
+    "vent_diameter": 0.01,
+    "h_far": 0.004,
+    "h_port": 0.0008,
+    "refine_radius": 0.04,
+    "p_inlet": 101325.0,
+    "vacuum_gauge": 90000.0,
+    "p_vent_ideal": 0.0,
+    "mu": 0.8375,
+    "rho": 1160.0,
+    "K_xx": 2e-10,
+    "K_yy": 1e-10,
+    "K_xy": 0.0,
+    "K_top": null,
+    "K_bottom": null,
+    "phi": 0.498,
+    "fibre_diameter": 7e-06,
+    "isochrone_interval_s": 60.0,
+    "pressure_snapshot_fractions": [
+      0.1,
+      0.35,
+      0.65,
+      0.95
+    ],
+    "figure_dpi": 200,
+    "experiment": "Experiment_2_P_2e-10_Symmetric",
+    "placement": "Placement_1_G_0-120.5_V_342.9-120.5",
+    "sub_run": null,
+    "figures_dir": "outputs/Experiment_2_P_2e-10_Symmetric/Placement_1_G_0-120.5_V_342.9-120.5/figures",
+    "data_dir": "outputs/Experiment_2_P_2e-10_Symmetric/Placement_1_G_0-120.5_V_342.9-120.5/data",
+    "p_vent": 11325.0,
+    "dp": 90000.0,
+    "dp_ideal": 101325.0
+  },
+  "run_time": {
+    "mesh_s": 0.4949414330185391,
+    "assembly_s": 0.0,
+    "fan_solve_s": 112.51232876902213,
+    "plotting_s": 2.0655427260207944,
+    "total_s": 116.30045422300464,
+    "solver_total_s": 112.51232876902213,
+    "per_fan_step_ms": 15.703046583255007
+  },
+  "fill_time_baseline_s": 3265.3132118598655,
+  "fill_time_ideal_vacuum_s": 2900.352223709725,
+  "fan_steps": 7165,
+  "n_nodes": 7186,
+  "n_cells": 14002,
+  "gates_m": [
+    [
+      0.0,
+      0.1205
+    ]
+  ],
+  "vents_m": [
+    [
+      0.3429,
+      0.1205
+    ]
+  ],
+  "objectives": {
+    "fill_time_s": 3265.3132118598655,
+    "dry_spot_m2": 0.000903203003038598,
+    "weld_line_m2": 0.0,
+    "wasted_resin_m2": 0.0001249572357295137,
+    "pore_volume_m2": 0.04111522001820603
+  },
+  "centreline_vent_arrival_s": 3149.1664028290224,
+  "Re_fibre": 0.0003120648439840361,
+  "Re_sqrtK": 0.0006304661924315255,
+  "u_darcy_max_m_per_s": 0.03218649098973279
+}

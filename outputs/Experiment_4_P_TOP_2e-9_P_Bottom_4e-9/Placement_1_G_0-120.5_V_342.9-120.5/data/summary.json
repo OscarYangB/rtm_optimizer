@@ -1,0 +1,95 @@
+{
+  "config": {
+    "L": 0.3429,
+    "W": 0.241,
+    "thickness_h": null,
+    "gates": [
+      [
+        0.0,
+        0.1205
+      ]
+    ],
+    "vents": [
+      [
+        0.3429,
+        0.1205
+      ]
+    ],
+    "gate_diameter": 0.01,
+    "vent_diameter": 0.01,
+    "h_far": 0.004,
+    "h_port": 0.0008,
+    "refine_radius": 0.04,
+    "p_inlet": 101325.0,
+    "vacuum_gauge": 90000.0,
+    "p_vent_ideal": 0.0,
+    "mu": 0.8375,
+    "rho": 1160.0,
+    "K_xx": 2e-09,
+    "K_yy": 1e-09,
+    "K_xy": 0.0,
+    "K_top": [
+      2e-09,
+      1e-09
+    ],
+    "K_bottom": [
+      4e-09,
+      2e-09
+    ],
+    "phi": 0.498,
+    "fibre_diameter": 7e-06,
+    "isochrone_interval_s": 60.0,
+    "pressure_snapshot_fractions": [
+      0.1,
+      0.35,
+      0.65,
+      0.95
+    ],
+    "figure_dpi": 200,
+    "experiment": "Experiment_4_P_TOP_2e-9_P_Bottom_4e-9",
+    "placement": "Placement_1_G_0-120.5_V_342.9-120.5",
+    "sub_run": null,
+    "figures_dir": "outputs/Experiment_4_P_TOP_2e-9_P_Bottom_4e-9/Placement_1_G_0-120.5_V_342.9-120.5/figures",
+    "data_dir": "outputs/Experiment_4_P_TOP_2e-9_P_Bottom_4e-9/Placement_1_G_0-120.5_V_342.9-120.5/data",
+    "p_vent": 11325.0,
+    "dp": 90000.0,
+    "dp_ideal": 101325.0
+  },
+  "run_time": {
+    "mesh_s": 0.5432433260139078,
+    "assembly_s": 0.0,
+    "fan_solve_s": 128.4909129050211,
+    "plotting_s": 3.348190215008799,
+    "total_s": 133.67077002098085,
+    "solver_total_s": 128.4909129050211,
+    "per_fan_step_ms": 17.838527405944898
+  },
+  "fill_time_baseline_s": 246.91798034900825,
+  "fill_time_ideal_vacuum_s": 219.32018979926713,
+  "fan_steps": 7203,
+  "n_nodes": 7224,
+  "n_cells": 14078,
+  "gates_m": [
+    [
+      0.0,
+      0.1205
+    ]
+  ],
+  "vents_m": [
+    [
+      0.3429,
+      0.1205
+    ]
+  ],
+  "objectives": {
+    "fill_time_s": 246.91798034900825,
+    "dry_spot_m2": 0.0035880249680621604,
+    "weld_line_m2": 0.0,
+    "wasted_resin_m2": 0.002900210446355592,
+    "pore_volume_m2": 0.04111522001820521
+  },
+  "centreline_vent_arrival_s": 192.291643231953,
+  "Re_fibre": 0.006510095759163004,
+  "Re_sqrtK": 0.058819229670737355,
+  "u_darcy_max_m_per_s": 0.6714538421550512
+}

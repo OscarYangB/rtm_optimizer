@@ -779,3 +779,164 @@ RESULTS (all checks passed, no errors):
   264.2 s run); coarse two-region objective 258.26 s (same as Entry 28).
 
 STATUS: done; everything working.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 30 (MOO: port positions + 4 objectives)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Ok Now here is the catch. Can you read the paper. We want to implement this algorithm in terms of changing inlet and outlet position and there are four parameter as the output to optimize. 1-s2.0-S1359835X1630327X-main.pdf
+
+ACTIONS (Entry 30): config.gates / config.vents = lists of (x, y) port centres [m] (default = experiment
+  layout); geometry.py cuts a disk per port (edge -> semicircle, corner -> quarter, interior -> hole),
+  two-region split line now spans x = 0..L; fan.py records dry spot (Eq. 9, at first vent fill),
+  weld line (gate-label majority of filled neighbours; >= 2 labels -> weld node), wasted resin
+  (sum Q dt over filled vent nodes); objective.py returns the four. Coarse tests: 1 gate -> weld 0;
+  4 interior gates / 2 corner vents -> fill 27.8 s, weld 6.0e-3 m^2. Prompts D4, D10 updated.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 31 (placement interface + demo)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you make the interface be like we can specify the gate position and the vent position including choose the number of vent and gate. The current solution on solving the PDE is great. Now we want to see different inlet and outlet configuration and the output of the result is in fill time, dryspot, weld line, waste resin. The original pressure stages and isochrones are still needed for me to visualize the fulid flow. We are going to use this objective, input is the placement and the number of inlet and outlet and output to be the four variable. We are going to implement the genetic algorithm to find the most optimal solution. Not the best layout is still our job to implement you do not need to do anything about it. 
+
+For this demo can you just generate with the existing four experiment try placement 1 the current one. second placement to be on the diagonal line and see what are the difference in result.
+
+ACTIONS: objective.py -> objectives(gates, vents, **overrides) -> 4-tuple; simulate(gates, vents,
+  figures_dir=None, **overrides) also draws pressure stages + isochrones for any layout.
+  main.py: PLACEMENTS registry (Placement_1_Edge_Midpoints, Placement_2_Diagonal = gate (0,0), vent
+  (L,W)); --placement / --all-placements; placement 1 -> outputs/<exp>/, others -> runs/<placement>/;
+  fig3 shows the four objectives + weld nodes; fig4/5 only for placement 1; objectives added to
+  summary.json, run_history.csv, node_weld_line.csv, outputs/placement_comparison.csv.
+  plotting: ports drawn from cfg.gates / cfg.vents. Prompts: generic_skills §3-4,
+  experiment_configuration placement table, milestone1 objective row / D10.
+  Ran ./run.sh --all --all-placements (8 runs).
+
+USER PROMPT (verbatim, follow-up):
+yes this is fine can you implement it and run it thanks
+
+RESULTS (./run.sh --all --all-placements, 8 runs, ~245-310 s each, no errors; outputs/placement_comparison.csv):
+  experiment                    placement      fill [s]  dry spot [m^2 / %pore]  weld  wasted [m^2 / %pore]
+  Exp1 P_2e-9_Symmetric         1 Edge mid      345.7    9.03e-4 / 2.2 %          0    1.25e-4 / 0.3 %
+                                2 Diagonal      686.5    3.78e-6 / 0.01 %         0    3.41e-6 / 0.01 %
+  Exp2 P_2e-10_Symmetric        1 Edge mid     3457.4    9.03e-4 / 2.2 %          0    1.25e-4 / 0.3 %
+                                2 Diagonal     6864.9    3.78e-6 / 0.01 %         0    3.41e-6 / 0.01 %
+  Exp3 TOP_2e-9_Bottom_2.4e-9   1 Edge mid      322.8    1.09e-3 / 2.6 %          0    6.80e-4 / 1.7 %
+                                2 Diagonal      580.5    6.46e-6 / 0.02 %         0    5.22e-6 / 0.01 %
+  Exp4 TOP_2e-9_Bottom_4e-9     1 Edge mid      261.4    3.59e-3 / 8.7 %          0    2.90e-3 / 7.1 %
+                                2 Diagonal      366.5    1.73e-5 / 0.04 %         0    1.02e-5 / 0.02 %
+  Checks: placement 1 per-node fill times identical to Entry 29 for Exp 1, 2 (max diff 0.0 s). Exp 3, 4:
+  7224 vs 7225 nodes (split line now built over x = 0..L), fill time changed < 0.001 s (2e-6 relative).
+  Weld line 0 everywhere: both placements have a single gate.
+STATUS: done.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 32 (naming + speed options)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+first can you cahnge the naming in each experiment. The other thing is the current run is too slow. I want to see what are ways to optimize the current implementation
+PROFILE (default mesh, 7186 nodes, per FAN step ~36 ms): solve_pressure (new LinearProblem each
+  step) 29 ms; weld bookkeeping (np.add.at) 4 ms; Q form compile+assemble 2 ms. CG+hypre: no gain.
+  Fill several CVs per step (tol 1): 887 steps but fill -7.8 %, node error 8 % -> rejected.
+  Coarser mesh: 6 mm 72 s (-0.14 %), 8 mm 27 s (-0.26 %), 12 mm 9.5 s (-0.9 %), 20 mm 3.8 s (-1.6 %).
+USER ANSWERS: placement subfolders; speed-ups A (parallel), B (8 mm mesh), C (tidy-ups), D (reuse solver).
+USER (verbatim, mid-turn): also for the selected section what are some library can do this instead of manually write this section
+  -> answered: no maintained Python/FEniCSx FAN library; options = level-set/VOF in FEniCSx (more code,
+     different method), PAM-RTM / RTM-Worx / Moldflow / LIMS (standalone), OpenFOAM. Kept the 5 lines.
+USER (verbatim, mid-turn): One small fix. The nonideal outlet pressure is -90KPa
+USER (verbatim, mid-turn): I think the mesh to corse and not giving a detailed enough result can you change it back thanks
+USER (verbatim, mid-turn): also for the naming convention can you do the Placement and then add the actual location instead of the name
+
+ACTIONS:
+- pressure.py: DarcySolver (forms, matrix, vector, LU KSP created once; solve(dirichlet) =
+  zeroEntries + assemble_matrix + apply_lifting + set_bc + ksp.solve); solve_pressure uses it (one
+  solver path). MMS check vs old LinearProblem: identical (max diff 0.0), L2 error 2.67e-3 -> 6.70e-4
+  (N 16 -> 32, 2nd order). FAN on default mesh bit-identical to Entry 29 (max node diff 0.0 s),
+  15.0 ms/step vs 36. Old versions: legacy/pressure_linearproblem.py, legacy/fan_linearproblem.py.
+- fan.py: np.bincount weld counts, Q form built once.
+- main.py: runs in parallel (spawn Pool, --workers, reference experiment first), CSV appends under
+  fcntl lock, placement column in both logs.
+- vacuum_gauge 85 -> 90 kPa (p_vent 11,325 Pa abs, dp 90 kPa); pressure colourbar ticks from 10 kPa.
+- Mesh: tried 8 / 1.6 mm, reverted to 4 / 0.8 mm at the team's request (too coarse).
+- Naming: outputs/<experiment>/Placement_<#>_G_<x>-<y>..._V_<x>-<y>.../{figures,data}, port centres
+  in mm, generated by config.placement_name and checked by RTMConfig. Registry: PLACEMENT_LAYOUTS.
+  Old folder layouts deleted. Docs: generic_skills §3, §4, §6; experiment_configuration; milestone1 D3, D4, file table.
+
+RESULTS (./run.sh --all --all-placements, fine mesh, 8 runs in parallel: 4 min 13 s wall total,
+  ~14-18 ms/step, ~95-135 s per run; vacuum -90 kPa):
+  experiment                  placement                              fill [s]  dry %pore  wasted %pore
+  Exp1 P_2e-9_Symmetric       Placement_1_G_0-120.5_V_342.9-120.5     326.5     2.2       0.3
+                              Placement_2_G_0-0_V_342.9-241           648.3     0.01      0.01
+  Exp2 P_2e-10_Symmetric      P1                                     3265.3     2.2       0.3
+                              P2                                     6483.5     0.01      0.01
+  Exp3 TOP_2e-9_Bottom_2.4e-9 P1                                      304.8     2.6       1.7
+                              P2                                      548.3     0.02      0.01
+  Exp4 TOP_2e-9_Bottom_4e-9   P1                                      246.9     8.7       7.1
+                              P2                                      346.2     0.04      0.02
+  Exp1 P1 326.5313211859684 = 345.7390459616146 x 85/90 to 1e-12 (only the vacuum changed the result).
+  Weld line 0 everywhere (single gate). 34 figures.
+STATUS: done.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 33 (existing RTM solvers?)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Is there really not existing solver that will do the job and I have to use petsc and manually write one for the best of the performance? I don't like the fact that we are making it ourselves there should definitely some existing solution that are greatly optimized
+
+ANSWER (web search): correction to Entry 32 — open-source RTM filling simulators DO exist:
+  Lizzy (Python, FE/CV, GPL-3.0, pip lizzy-lib, early development 0.1.x); RTMsim (Julia, finite area
+  method, GPL, JOSS 2023, aimed at inlet/vent placement studies); LIMS (U. Delaware, FE/CV, Windows,
+  own scripting language); OpenFOAM interFoam + porosity (VOF). Not benchmarked. Clarified that
+  DarcySolver is not a hand-written solver: the linear algebra is PETSc LU; per-step cost is the LU
+  factorisation itself. No code changed; offered to benchmark Lizzy against Experiment 1.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 34 (OpenFOAM feasibility)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you see if we can change the solver using OpenFOam and gain similiar performance like our current one
+ACTIONS: prototype only, nothing in the project changed (cases in the session scratchpad).
+  Docker image opencfd/openfoam-default:2412; solver interIsoFoam (VOF, isoAdvector), resin/air,
+  Darcy drag via fvOptions explicitPorositySource DarcyForchheimer d = (5e8, 1e9) 1/m^2, gate/vent =
+  10 mm slots at the short-edge midpoints, dp = 90 kPa, g = 0.
+CHECKS: single-phase Darcy velocity exact (7.1641e-4 m/s). interIsoFoam's porosityEnabled has no
+  effect here: the front moves at the superficial u, so t_true = phi * t_OpenFOAM (exact rescale for
+  creeping flow, uniform phi). 1D channel: 96 s vs exact 102 s (-6 %, 4 mm cells).
+RESULTS (Experiment 1, placement 1; time to 95 % full / wall time to 99 % full):
+  FEniCSx FAN (7186 nodes)              304.2 s / ~110 s total run
+  OpenFOAM 4 mm (5160 cells)            383.5 s (+26 %) / 33 s
+  OpenFOAM 2 mm (20691 cells)           361.4 s (+19 %) / 321 s
+  OpenFOAM 4 mm + 1 mm ports (6960)     354.6 s (+17 %) / 273 s
+  The last ~0.1-0.2 % fills very slowly in OpenFOAM (real air must leave through the vent; pockets
+  near the vent corners), so "fill time" needs a threshold; FAN evacuates air (A5).
+CONCLUSION: feasible but not similar performance at similar accuracy; not converged at 2 mm; port
+  geometry per GA layout would need gmsh -> gmshToFoam meshing; weld line would need one tracer
+  field per gate. Recommended to keep FEniCSx FAN. Prototype kept in scratchpad only.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 35 (push milestone1)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+how can i push my latest changes to milestone 1?
+
+ANSWER: branch milestone1 is 1 commit ahead of origin/milestone1 (d8da2a5 "Add Faster solution"),
+  working tree clean apart from this log entry; push with `git push origin milestone1`.
+  Note: legacy/ is in .gitignore, so the legacy solver versions are local only.
+
+================================================================================
+[2026-11-28] SESSION ba99140f-9f02-4a8c-90a8-2617dd04dc1d — Entry 36 (MMS verification)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you implement method of manufactured solutions for us to validate the FEA Solver?
+ACTIONS: utils/mms.py (new) verifies rtm.pressure.solve_pressure (= DarcySolver used by FAN) on the
+  real gmsh geometry, real K (permeability(): uniform anisotropic / two-region DG0), Dirichlet p_e on
+  port arcs, natural no-flux walls. p_e = p_vent + dp/2 (1 + 0.6 cos(pi x/L) cos(2 pi y/W)
+  + 0.3 cos(3 pi x/L) cos(4 pi y/W)): dp/dn = 0 on walls and on y = W/2 (flux continuous across the K
+  jump); f = -div(K/mu grad p_e) by UFL. Meshes h_far = 16, 8, 4, 2 mm (h_port = h_far/5).
+  run.sh now also runs utility scripts: ./run.sh utils/mms.py (~17 s).
+RESULTS (relative errors; rates between successive meshes):
+  uniform K, placement 1:   L2 7.87e-3 -> 1.26e-4 (rates 2.00 1.91 2.06), H1 1.83e-1 -> 2.33e-2 (0.98 0.99 1.00)
+  two-region K, exp 4, P1:  L2 8.22e-3 -> 1.30e-4 (2.03 2.04 1.92),       H1 (0.99 1.00 0.99)
+  uniform K, placement 2:   L2 7.72e-3 -> 1.24e-4 (1.92 2.06 1.98),       H1 (0.98 0.99 1.00)
+  Expected P1 rates 2 (L2) and 1 (H1): PASS. Production mesh (4 mm): L2 rel ~5e-4.
+  Outputs: outputs/mms/mms_convergence.csv, outputs/mms/mms_convergence.png.
+  Docs: milestone1_skills (MMS item, file table), generic_skills §4, §5.
