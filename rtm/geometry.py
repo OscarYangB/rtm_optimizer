@@ -1,6 +1,7 @@
-"""Gmsh mesh of the rectangular preform with semicircular gate/vent cut-outs.
+"""Gmsh mesh of the rectangular preform with circular gate/vent cut-outs at cfg.gates / cfg.vents
+(a port centred on an edge is a semicircle, an interior one a through-hole).
 
-Facet tags: INLET = 1 (gate arc), OUTLET = 2 (vent arc), WALL = 3 (all other outer edges).
+Facet tags: INLET = 1 (all gate arcs), OUTLET = 2 (all vent arcs), WALL = 3 (all other edges).
 Cell tags : BOTTOM = 1 (y < W/2), TOP = 2 (y > W/2). For the two-region permeability case the
             surface is split along y = W/2 so the K jump lies exactly on element edges.
 All coordinates in metres.
@@ -24,16 +25,22 @@ def build_mesh(cfg, comm=MPI.COMM_WORLD):
     if comm.rank == 0:
         occ = gmsh.model.occ
         rect = occ.addRectangle(0, 0, 0, L, W)
-        gate = occ.addDisk(0, W / 2, 0, rg, rg)
-        vent = occ.addDisk(L, W / 2, 0, rv, rv)
-        out, _ = occ.cut([(2, rect)], [(2, gate), (2, vent)])
+        ports = [occ.addDisk(x, y, 0, rg, rg) for x, y in cfg.gates] + \
+                [occ.addDisk(x, y, 0, rv, rv) for x, y in cfg.vents]
+        out, _ = occ.cut([(2, rect)], [(2, d) for d in ports])
         if cfg.two_region:
-            # interface line gate-arc -> vent-arc along y = W/2 splits the surface in two
-            p1, p2 = occ.addPoint(rg, W / 2, 0), occ.addPoint(L - rv, W / 2, 0)
-            line = occ.addLine(p1, p2)
+            # line y = W/2 splits the surface in two (the K jump lies on element edges)
+            line = occ.addLine(occ.addPoint(0, W / 2, 0), occ.addPoint(L, W / 2, 0))
             out, _ = occ.fragment(out, [(1, line)])
-            out = [e for e in out if e[0] == 2]
+            occ.synchronize()
+            surf = [e for e in out if e[0] == 2]
+            used = {c for _, c in gmsh.model.getBoundary(surf, combined=False, oriented=False)}
+            occ.remove([e for e in out if e[0] == 1 and e[1] not in used])  # pieces inside holes
+            out = surf
         occ.synchronize()
+
+        def near(x, y, centres, r):
+            return any((x - cx) ** 2 + (y - cy) ** 2 < r ** 2 for cx, cy in centres)
 
         bottom, top = [], []
         for _, s in out:
@@ -41,9 +48,9 @@ def build_mesh(cfg, comm=MPI.COMM_WORLD):
         inlet, outlet, wall = [], [], []
         for _, c in gmsh.model.getBoundary(out, combined=True, oriented=False):
             x, y, _ = occ.getCenterOfMass(1, c)
-            if abs(x) < rg and abs(y - W / 2) < rg:
+            if near(x, y, cfg.gates, rg):
                 inlet.append(c)
-            elif abs(x - L) < rv and abs(y - W / 2) < rv:
+            elif near(x, y, cfg.vents, rv):
                 outlet.append(c)
             else:
                 wall.append(c)

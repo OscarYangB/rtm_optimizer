@@ -1,0 +1,89 @@
+{
+  "config": {
+    "L": 0.3429,
+    "W": 0.241,
+    "thickness_h": null,
+    "gates": [
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "vents": [
+      [
+        0.3429,
+        0.241
+      ]
+    ],
+    "gate_diameter": 0.01,
+    "vent_diameter": 0.01,
+    "h_far": 0.004,
+    "h_port": 0.0008,
+    "refine_radius": 0.04,
+    "p_inlet": 101325.0,
+    "vacuum_gauge": 90000.0,
+    "p_vent_ideal": 0.0,
+    "mu": 0.8375,
+    "rho": 1160.0,
+    "K_xx": 2e-10,
+    "K_yy": 1e-10,
+    "K_xy": 0.0,
+    "K_top": null,
+    "K_bottom": null,
+    "phi": 0.498,
+    "fibre_diameter": 7e-06,
+    "isochrone_interval_s": 60.0,
+    "pressure_snapshot_fractions": [
+      0.1,
+      0.35,
+      0.65,
+      0.95
+    ],
+    "figure_dpi": 200,
+    "experiment": "Experiment_2_P_2e-10_Symmetric",
+    "placement": "Placement_2_G_0-0_V_342.9-241",
+    "sub_run": null,
+    "figures_dir": "outputs/Experiment_2_P_2e-10_Symmetric/Placement_2_G_0-0_V_342.9-241/figures",
+    "data_dir": "outputs/Experiment_2_P_2e-10_Symmetric/Placement_2_G_0-0_V_342.9-241/data",
+    "p_vent": 11325.0,
+    "dp": 90000.0,
+    "dp_ideal": 101325.0
+  },
+  "run_time": {
+    "mesh_s": 0.4242909839958884,
+    "assembly_s": 0.0,
+    "fan_solve_s": 95.75434269598918,
+    "plotting_s": 1.4304313579923473,
+    "total_s": 98.74626034399262,
+    "solver_total_s": 95.75434269598918,
+    "per_fan_step_ms": 14.325904053858345
+  },
+  "fill_time_baseline_s": 6483.475559963662,
+  "fill_time_ideal_vacuum_s": 5758.8235913814915,
+  "fan_steps": 6684,
+  "n_nodes": 6695,
+  "n_cells": 13038,
+  "gates_m": [
+    [
+      0.0,
+      0.0
+    ]
+  ],
+  "vents_m": [
+    [
+      0.3429,
+      0.241
+    ]
+  ],
+  "objectives": {
+    "fill_time_s": 6483.475559963662,
+    "dry_spot_m2": 3.7754119851204892e-06,
+    "weld_line_m2": 0.0,
+    "wasted_resin_m2": 3.4050459297340088e-06,
+    "pore_volume_m2": 0.0411346961091026
+  },
+  "centreline_vent_arrival_s": null,
+  "Re_fibre": 0.00032213610106750944,
+  "Re_sqrtK": 0.0006508132043709456,
+  "u_darcy_max_m_per_s": 0.03322524441429054
+}

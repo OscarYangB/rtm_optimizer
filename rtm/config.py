@@ -29,6 +29,16 @@ OUTPUTS_ROOT = "outputs"
 #   two-region (top/bottom):  Experiment_<#>_P_TOP_<Kx>_P_Bottom_<Kx>  e.g. Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9
 # Ky is not in the name; it is listed in prompt/experiment_configuration.md.
 _KX = r"\d+(?:\.\d+)?e-\d+"
+# Port layout: Placement_<#>_G_<x>-<y>[_<x>-<y>...]_V_<x>-<y>[...], port centres in mm, e.g.
+#   Placement_1_G_0-120.5_V_342.9-120.5     (one gate, one vent; several ports repeat the x-y pair)
+_XY = r"\d+(?:\.\d+)?-\d+(?:\.\d+)?"
+PLACEMENT_RE = re.compile(rf"^Placement_(\d+)_G(?:_{_XY})+_V(?:_{_XY})+$")
+
+
+def placement_name(number, gates, vents) -> str:
+    """Placement folder name from the port centres [m] -> mm in the name."""
+    xy = lambda ports: "_".join(f"{x*1e3:.4g}-{y*1e3:.4g}" for x, y in ports)
+    return f"Placement_{number}_G_{xy(gates)}_V_{xy(vents)}"
 EXPERIMENT_RE = re.compile(rf"^Experiment_(\d+)_P_(?:{_KX}_Symmetric|TOP_{_KX}_P_Bottom_{_KX})$")
 
 
@@ -43,19 +53,26 @@ class RTMConfig:
     L: float = 0.3429                 # domain length in x [m]
     W: float = 0.241                  # domain width in y [m]
     thickness_h: float | None = None  # [m] [TBD] - not needed for fill times (A4)
-    # Gate and vent are modelled as SEMICIRCULAR cut-outs centred on the short-edge midpoints.
+    # Ports (gates = inlets, vents = outlets) are circular cut-outs of the given diameter centred
+    # at (x, y) [m]: a centre on an edge gives a semicircle, an interior centre a through-hole.
+    # Any number of each. None -> the experiment layout: one gate at the left short-edge
+    # midpoint (0, W/2), one vent at the right (L, W/2). These are the optimisation's design
+    # variables (Okabe et al. 2017, Sec. 2.2; see rtm/objective.py).
+    gates: tuple | None = None        # ((x, y), ...) [m]
+    vents: tuple | None = None        # ((x, y), ...) [m]
     # PLACEHOLDER: port diameters are [TBD]; 10 mm (= 0.010 m) is used until measured.
     gate_diameter: float = 0.010      # [m] PLACEHOLDER
     vent_diameter: float = 0.010      # [m] PLACEHOLDER
 
     # ---- mesh [m] ----
+    # (8 / 1.6 mm was tried in Entry 32 for speed and reverted by the team: too coarse.)
     h_far: float = 0.004              # element size away from ports [m] (4 mm)
     h_port: float = 0.0008            # element size at the port arcs [m] (0.8 mm)
     refine_radius: float = 0.04       # distance over which size grows h_port -> h_far [m]
 
     # ---- pressures [Pa, absolute] ----
     p_inlet: float = ATM              # gate open to the atmosphere
-    vacuum_gauge: float = 85_000.0    # pump reaches -85 kPa gauge (baseline, realistic)
+    vacuum_gauge: float = 90_000.0    # pump reaches -90 kPa gauge (baseline, realistic; team, Entry 32)
     p_vent_ideal: float = 0.0         # perfect vacuum bound
 
     # ---- resin: Aeropoxy PR2032 + hardener PH3630 (confirmed by the team, 2026-11-28) ----
@@ -84,9 +101,20 @@ class RTMConfig:
     pressure_snapshot_fractions: tuple = (0.10, 0.35, 0.65, 0.95)  # filled-area fractions
     figure_dpi: int = 200
     experiment: str = "Experiment_1_P_2e-9_Symmetric"   # -> outputs/<experiment>/{figures,data}/
+    placement: str | None = None      # port layout name -> outputs/<experiment>/<placement>/
     sub_run: str | None = None        # sweep member -> outputs/<experiment>/runs/<sub_run>/
 
     def __post_init__(self):
+        self.gates = tuple(map(tuple, self.gates or [(0.0, self.W / 2)]))
+        self.vents = tuple(map(tuple, self.vents or [(self.L, self.W / 2)]))
+        if self.placement:
+            m = PLACEMENT_RE.match(self.placement)
+            if not m or self.placement != placement_name(m.group(1), self.gates, self.vents):
+                raise ValueError(f"placement name {self.placement!r} does not match the ports; expected "
+                                 f"{placement_name(m.group(1) if m else '<#>', self.gates, self.vents)!r}")
+        for x, y in self.gates + self.vents:
+            if not (0 <= x <= self.L and 0 <= y <= self.W):
+                raise ValueError(f"port centre ({x}, {y}) m lies outside the {self.L} x {self.W} m part")
         m = EXPERIMENT_RE.match(self.experiment)
         if not m:
             raise ValueError(f"experiment name {self.experiment!r} must be "
@@ -105,6 +133,8 @@ class RTMConfig:
     @property
     def experiment_dir(self) -> str:
         base = f"{OUTPUTS_ROOT}/{self.experiment}"
+        if self.placement:
+            base += f"/{self.placement}"
         return f"{base}/runs/{self.sub_run}" if self.sub_run else base
 
     @property
@@ -117,7 +147,7 @@ class RTMConfig:
 
     @property
     def p_vent(self) -> float:
-        """Baseline vent pressure [Pa abs] = 101325 - 85000 = 16325 Pa."""
+        """Baseline vent pressure [Pa abs] = 101325 - 90000 = 11325 Pa."""
         return self.p_inlet - self.vacuum_gauge
 
     @property
@@ -147,6 +177,7 @@ class RTMConfig:
              f"K = diag({self.K_xx:.0e}, {self.K_yy:.0e}) m² (lit. Table 1),  ")
         return (k + f"φ = {self.phi:g} (lit.),  μ = {self.mu:g} Pa·s (PR2032/PH3630 mixed),  "
                 f"Δp = {self.dp/1e3:.1f} kPa (p_vent = {self.p_vent/1e3:.2f} kPa abs),  "
+                f"{len(self.gates)} gate(s), {len(self.vents)} vent(s), "
                 f"placeholder port Ø = {self.gate_diameter*1e3:g} mm")
 
     def to_dict(self):

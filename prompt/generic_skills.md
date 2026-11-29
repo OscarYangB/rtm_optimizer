@@ -51,17 +51,20 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
   - **Two-region** (different K in the top and bottom halves): `Experiment_<#>_P_TOP_<Kx>_P_Bottom_<Kx>`, e.g. `Experiment_3_P_TOP_2e-9_P_Bottom_2.4e-9`.
   - `<#>` is a whole number, assigned in order. Numbers are only reused after the old experiment has been abandoned and its outputs deleted.
   - K_y is not in the name; it is listed for every experiment in `experiment_configuration.md`.
+- Port placements (gate and vent layouts) are named by number plus the actual port centres in mm: `Placement_<#>_G_<x>-<y>[_<x>-<y>...]_V_<x>-<y>[_<x>-<y>...]`, e.g. `Placement_1_G_0-120.5_V_342.9-120.5` (the physical experiment: one gate at (0, 120.5), one vent at (342.9, 120.5)) and `Placement_2_G_0-0_V_342.9-241` (diagonal corners). Several ports repeat the x-y pair, e.g. `G_0-60_0-180`. Register a layout in `PLACEMENT_LAYOUTS` in `main.py` as `(gates, vents)`, lists of (x, y) in metres; the name is generated from the coordinates (`placement_name` in `rtm/config.py`) and checked by `RTMConfig`, so it can never disagree with what was simulated.
 - Register each experiment in the `EXPERIMENTS` dict in `main.py`, with a comment saying what it tests and whether its values are measured, placeholder or HYPOTHETICAL. `rtm/config.py` checks the name against `EXPERIMENT_RE` **and** against the K values in the config, so a name can never disagree with what was simulated.
 - Folder layout:
 
   ```
   outputs/
-    run_history.csv                  results/params, one row per run (all experiments)
+    run_history.csv                  results/params + the 4 objectives, one row per run (all experiments)
+    placement_comparison.csv         the 4 objectives side by side, from the last multi-run invocation
     performance_log.csv              run times, one row per run (all experiments)
     geometry_check.png               utility output (utils/plot_geometry.py), not an experiment
     Experiment_<#>_P_.../
-      figures/  figN_<what>.png      PNG at 150 dpi or more; units on the axes; K, φ, μ, Δp in the caption
-      data/     *.csv, summary.json  SI units, t = 0 when resin enters at the gate
+      Placement_<#>_G_..._V_.../     one folder per port layout, e.g. Placement_1_G_0-120.5_V_342.9-120.5
+        figures/  figN_<what>.png    PNG at 150 dpi or more; units on the axes; K, φ, μ, Δp in the caption
+        data/     *.csv, summary.json  SI units, t = 0 when resin enters at the gate
       runs/<sub_run>/{figures,data}/ only for sweeps: one folder per sweep member
   ```
 - All physical values and experiment settings live in **`prompt/experiment_configuration.md`**: a shared-parameter table, plus one row per experiment (name, K layout, K values with units, purpose). Milestone prompts point to it rather than repeating it. Update it, together with `main.py` / `rtm/config.py`, whenever an experiment is added or changed, and log the change.
@@ -75,6 +78,8 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
   - `./run.sh` runs experiment 1.
   - `./run.sh --experiment 2` or `--experiment Experiment_2_P_2e-10_Symmetric` runs one experiment.
   - `./run.sh --all` runs every registered experiment.
+  - `--placement 2` (or the full placement name) picks the port layout, default 1; `--all-placements` runs every layout and writes `outputs/placement_comparison.csv`. E.g. `./run.sh --all --all-placements` (all 8 runs in parallel, a few minutes).
+  - Runs execute in parallel, one process per run (`--workers`, default = number of CPU cores; `--workers 1` runs them one after another). The reference experiment runs first because experiments 3–4 overlay it. Run times in `performance_log.csv` are measured while other runs share the machine.
 - Regenerate outputs with the code; never edit figures or CSVs by hand.
 
 ## 5. Standing technical rules
@@ -86,9 +91,10 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
 
 ## 6. Design principles (code)
 
-- **Start from the idea, then let FEniCSx solve it.** Write the physics as a weak form and use FEniCSx built-ins (`LinearProblem`, `fem.form`, `assemble_vector`, `dirichletbc`) rather than hand-written matrix slicing, PETSc set-up or custom linear algebra.
+- **Start from the idea, then let FEniCSx solve it.** Write the physics as a weak form and use FEniCSx built-ins (`fem.form`, `assemble_matrix` / `assemble_vector`, `apply_lifting`, `set_bc`, `dirichletbc`) rather than hand-written matrix slicing, PETSc set-up or custom linear algebra.
 - **Write as little code as possible.** Prefer a short, readable loop that mirrors the equations in the reference paper over a faster but harder-to-follow version. Only hand-write what FEniCSx does not provide (for example the FAN fill-fraction update).
 - **Simplicity over speed by default.** If a speed-up needs extra plumbing, ask the team first and keep the simple version as the reference; put the alternative in `legacy/` or behind a clearly named option.
-- **One solver path.** The pressure solve the team verifies with MMS (`solve_pressure`) is the same one the FAN loop uses, so verification covers the production code.
+- **One solver path.** The pressure solve the team verifies with MMS (`solve_pressure`) and the FAN loop both use `DarcySolver` (`rtm/pressure.py`), so verification covers the production code.
+- **Speed (Entry 32, approved by the team):** `DarcySolver` creates the forms, matrix and LU solver once and refills them each FAN step (the standard dolfinx assemble / lifting / set_bc pattern), and runs go in parallel processes. The mesh stays at 4 / 0.8 mm (8 / 1.6 mm was rejected as too coarse). The previous one-`LinearProblem`-per-step version is in `legacy/` (`pressure_linearproblem.py`, `fan_linearproblem.py`); it gives bit-identical results.
 - No fancy additions the team did not ask for (extra figures, CLI options, abstraction layers).
 
