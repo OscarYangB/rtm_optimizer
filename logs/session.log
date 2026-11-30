@@ -940,3 +940,47 @@ RESULTS (relative errors; rates between successive meshes):
   Expected P1 rates 2 (L2) and 1 (H1): PASS. Production mesh (4 mm): L2 rel ~5e-4.
   Outputs: outputs/mms/mms_convergence.csv, outputs/mms/mms_convergence.png.
   Docs: milestone1_skills (MMS item, file table), generic_skills §4, §5.
+
+================================================================================
+[2026-11-30] SESSION ac4a9182-0450-40d8-ac7b-7bc0b4703626 — Entry 37 (GA: use all cores + speed-up options)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you read this current project. we have implemented our genetic algorithm. First we want to utilize all the cores available to maxized the parallel performance. And Second is there a way to further optimize the run?
+
+DECISIONS:
+  - Thread pool error ("signal only works in main thread") is gmsh: gmsh.initialize() installs a
+    signal handler, allowed only in a main thread; FAN loop is also Python (GIL). -> processes.
+  - pygad 3.9 'process' mode (fork + cloudpickle), one worker per logical core (os.cpu_count() = 32).
+    Measured 32 workers beat 16 (SMT): see RESULTS. Memory 257 MB/process -> 8.2 GB for 32, fits 15 GB.
+  - rtm.objective imported inside fitness() (worker), so the parent never starts MPI/PETSc before fork.
+  - OMP/OPENBLAS threads = 1 per process (set before numpy import) to avoid oversubscription.
+  - tqdm bar removed: process mode pickles the GA incl. on_generation, tqdm cannot be unpickled
+    (RecursionError). Replaced with a print per generation (elapsed s).
+  - best_solution() now gets last_generation_fitness: without it pygad re-simulates the whole final
+    population (one extra generation) in a temporary pool, which crashed (PETSc caught SIGTERM).
+  - Stalled fill (inf) or unmeshable layout (e.g. overlapping gate/vent holes, gmsh exception) now
+    return a finite penalty fitness -1e9 x 4: pygad rejects non-finite objective vectors and any
+    exception ended the whole GA.
+  - GA hyperparameters (pop 100, gens 20, init range, mutation) NOT changed: team's choice; see
+    recommendations.
+ACTIONS / FILES:
+  optimize.py   process-parallel fitness, thread env, lazy import, penalty, print progress, best_solution fix
+  run.sh        `./run.sh optimize.py` pip-installs pygad + cloudpickle (--no-deps, /tmp/pylib) in the container
+  prompt/generic_skills.md §4   one line on ./run.sh optimize.py
+RESULTS (benchmarks in session scratchpad, random 1 gate / 1 vent edge layouts, docker, 32-thread Ryzen 9 9955HX):
+  single fine eval (4/0.8 mm, 7186 nodes, 7165 steps): 113.8 s, 15.9 ms/step =
+     LU factor+solve 7.3 ms, matrix reassembly 4.5 ms, 2 vector assemblies ~2 ms, rest Python
+  fine mesh, 16 parallel: 157.6 s wall, 366 evals/h;  32 parallel: 240.9 s wall, 478 evals/h (+31 %)
+  8 mm mesh, 32 parallel: 5577 evals/h;  20 mm mesh, 32 parallel: 19313 evals/h
+  Smoke test (20 mm mesh, pop 64, 3 gens): 13.3 s total, exit 0.
+  Estimate for the current settings on the fine mesh (pop 100 = 4 waves of 32): ~16 min/generation,
+    20 gens ~5 h, 150 gens ~40 h.
+RECOMMENDATIONS (not implemented, need team decision):
+  1. Population a multiple of 32 (96 -> 3 waves, ~12 min/gen).
+  2. Multi-fidelity: run the GA on a coarse mesh (8 mm ~1 min/gen, 20 mm ~5 s/gen), then re-simulate the
+     final Pareto set on the 4/0.8 mm mesh. Must check the coarse ranking agrees with fine first.
+  3. gene_space per gene (x in [0, L], y in [0, W]) instead of init_range 0-0.241 for all genes (x never
+     starts beyond 241 mm) + rounding to 1 mm with save_solutions=True so repeated layouts are not re-run.
+  4. Solver: matrix is reassembled every FAN step (4.5 of 15.9 ms) though only BC rows change; possible
+     ~30 % but needs PETSc plumbing (ask first, §6).
+STATUS: done; awaiting team choice on recommendations 1-4.
