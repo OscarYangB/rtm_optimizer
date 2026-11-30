@@ -80,6 +80,7 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
   - `./run.sh --all` runs every registered experiment.
   - `./run.sh utils/<script>.py` runs a utility script instead of `main.py`, e.g. `./run.sh utils/mms.py` (MMS verification, writes `outputs/mms/`).
   - `--placement 2` (or the full placement name) picks the port layout, default 1; `--all-placements` runs every layout and writes `outputs/placement_comparison.csv`. E.g. `./run.sh --all --all-placements` (all 8 runs in parallel, a few minutes).
+  - `./run.sh optimize.py` runs the genetic algorithm (pygad, installed into the container at start). It evaluates each generation in parallel, one process per CPU core (32 on the team machine); threads do not work (gmsh needs the main thread).
   - Runs execute in parallel, one process per run (`--workers`, default = number of CPU cores; `--workers 1` runs them one after another). The reference experiment runs first because experiments 3–4 overlay it. Run times in `performance_log.csv` are measured while other runs share the machine.
 - Regenerate outputs with the code; never edit figures or CSVs by hand.
 
