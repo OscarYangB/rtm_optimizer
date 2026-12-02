@@ -110,8 +110,9 @@ def fig_isochrones(path, tri, t_fill, t_total, t_ideal, cfg, weld_xy=None, objec
     cs = ax.tricontour(tri, t_fill, levels=levels, cmap=cmap, norm=norm,
                        linewidths=0.9 if len(levels) > 60 else 1.4)
     step = max(1, int(np.ceil(len(levels) / 12)))     # label at most ~12 lines (in min)
-    ax.clabel(cs, levels=levels[step - 1::step], fmt=lambda v: f"{v/60:.0f} min",
-              fontsize=7.5, inline=True)
+    # whole minutes for the usual 60 s interval; seconds for shorter ones (short GA fills, Entry 53)
+    fmt = (lambda v: f"{v/60:.0f} min") if dt >= 60 else (lambda v: f"{v:.0f} s")
+    ax.clabel(cs, levels=levels[step - 1::step], fmt=fmt, fontsize=7.5, inline=True)
     if weld_xy is not None and len(weld_xy):
         ax.plot(weld_xy[:, 0] * MM, weld_xy[:, 1] * MM, "x", color="crimson", ms=5, ls="none",
                 zorder=6, label="weld-line nodes")

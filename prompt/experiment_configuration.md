@@ -59,3 +59,18 @@ Do not invent values for the **[TBD]** fields. Where a value is missing, make it
 - Figures for each experiment: fig1 mesh, fig2 pressure stages, fig3 isochrones, fig4 centreline front. The two-region experiments (3 and 4) also get fig5 (front along the top, centre and bottom lines) and fig6 (overlay on experiment 1).
 - Naming: `Experiment_<#>_P_<Kx>_Symmetric` or `Experiment_<#>_P_TOP_<Kx>_P_Bottom_<Kx>` (K_x in m²; see `generic_skills.md` §3).
 - To add an experiment, give it the next free number, add a row to the table above, and register it in `main.py`. When experiments are abandoned, delete their output folders; do not archive them. Their parameters and results stay recorded in `logs/session.log`, `run_history.csv` and `performance_log.csv`.
+
+## 4. Gate/vent optimisation (`optimize.py`, Entry 40)
+
+Material = experiment 1 (K = diag(2e-9, 1e-9) m², φ = 0.498, μ = 0.8375 Pa·s, Δp = 90 kPa), default 4 / 0.8 mm mesh. Ports are the 10 mm placeholder holes; a centre within 5 mm of an edge is snapped onto the edge; port centres closer than 12 mm are rejected (penalty, not simulated).
+
+| Stage | What | Settings |
+|---|---|---|
+| 1 Seed | Jiang, Zhang & Wang, Compos. Part A 33 (2002) 471 (`1-s2.0-S1359835X01001464-main.pdf`), `rtm/distance.py`. Distance from each node to the nearest gate on a 4 mm grid, measured in the plane stretched by √(Kx/Ky) in y (permeability weighting of the distance; the paper assumes isotropic K). Vents at the farthest node of each trapped-air group (groups < 0.2 % of the area are grid noise); extra vents at the node farthest from all gates and vents. Score PI = d_vent/d_max + 1000·A_v/A (Eq. 1). A pygad GA over the gate positions minimises PI. | all 25 cases 1–5 gates × 1–5 vents; pop 40, 100 generations |
+| 1b Check | every seed simulated once with FAN | `outputs/ga_distance/seeds.csv` |
+| 2 Narrow GA | the team's 4-objective FAN GA (Okabe 2017 Sec. 2.2, NSGA-II sort), each port coordinate limited to ±25 mm around its seed, first population = seed + random layouts in that box. Runs on the **coarse 8 / 1.6 mm mesh**, used only to rank layouts (team decision, Entry 46) | cases 1G1V, 2G2V, 3G3V, 4G4V, 5G5V; pop 32, 10 generations, 8 parents, elitism 2, uniform crossover, mutation probability 0.2 (replacement from the box) |
+| 2b Fine re-check | the 32 best layouts of the coarse GA re-simulated on the production 4 / 0.8 mm mesh; only these numbers are reported | coarse/fine fill-time rank correlation 0.99–1.00 in the Entry 53 run |
+
+Best layout of a case = the re-checked layout with the shortest fine-mesh fill time; all four objectives are reported in `results.csv`. It does not weigh dry spot or wasted resin, which grow with the number of vents (Entry 53).
+
+Figures: `./run.sh utils/plot_ga_distance.py` (after `optimize.py`) writes the standard isochrone and pressure-stage figures for every seed (`seeds/<g>G_<v>V/figures/`) and every best layout, plus `objectives_seed_vs_best.png` per case.

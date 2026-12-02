@@ -8,5 +8,7 @@ script=main.py
 if [[ "$1" == *.py ]]; then script="$1"; shift; fi
 setup=true
 if [[ "$script" == *optimize.py ]]; then setup="pip install -q --no-deps --target /tmp/pylib pygad cloudpickle && export PYTHONPATH=/tmp/pylib:\$PYTHONPATH"; fi
-docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e MPLCONFIGDIR=/tmp \
+# --shm-size: MPI uses /dev/shm in every process; Docker's 64 MB default made 2 of 32
+# parallel workers die with SIGBUS (Entry 52).
+docker run --rm --shm-size=4g -u "$(id -u):$(id -g)" -e HOME=/tmp -e MPLCONFIGDIR=/tmp \
   -v "$PWD":/work -w /work dolfinx/dolfinx:stable bash -c "$setup && python3 \"\$0\" \"\$@\"" "$script" "$@"

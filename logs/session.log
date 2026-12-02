@@ -984,3 +984,212 @@ RECOMMENDATIONS (not implemented, need team decision):
   4. Solver: matrix is reassembled every FAN step (4.5 of 15.9 ms) though only BC rows change; possible
      ~30 % but needs PETSc plumbing (ask first, §6).
 STATUS: done; awaiting team choice on recommendations 1-4.
+
+================================================================================
+[2026-11-30] SESSION ac4a9182-0450-40d8-ac7b-7bc0b4703626 — Entry 38 (20-generation GA sample run)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you try to run a 20 generations sample?
+
+DECISIONS:   optimize.py as committed by the team settings (pop 100, 20 gens, keep_elitism 1), fine mesh
+             4/0.8 mm, 32 worker processes. Expected ~16 min/generation -> ~5 h (Entry 37 estimate).
+ACTIONS / FILES:   ./run.sh optimize.py in the background; console output -> logs/ga_run_2026-11-30_20gen.log
+RESULTS:     exit 0, total 20599 s (5 h 43 min); generation 1 = 2179 s (initial population + gen 1),
+             then ~980 s (~16 min) per generation; 0 failed/penalised layouts.
+             Best (NSGA-II front 0 top): gate (312.5, 178.3) mm (interior through-hole), vent (2.0, 2.2) mm
+             (bottom-left corner). Re-simulated (Exp 1 K, -90 kPa): fill 260.3 s, dry spot 0.008 % pore,
+             weld 0, wasted 0.031 % pore (run 133 s).
+             vs Exp1 Placement_1: 326.5 s / 2.2 % / 0.3 %;  Placement_2: 648.3 s / 0.01 % / 0.01 %.
+STATUS:      done
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 39 (project review, read-only)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Now read this project and also the prompt file to understand the whole scope
+
+DECISIONS:   read-only review; no code, config or outputs changed.
+ACTIONS / FILES:   read prompt/{milestone1_skills,generic_skills,experiment_configuration}.md, optimize.py,
+             rtm/{objective,fan,pressure,config}.py, main.py structure, outputs/placement_comparison.csv,
+             logs/ga_run_2026-11-30_20gen.log, session.log Entries 1-38. Appended this entry.
+RESULTS:     state understood: Milestone 1 (FAN solver, 4 experiments x 2 placements, MMS) done;
+             Milestone 2 GA (optimize.py, pygad, 1 gate + 1 vent, Exp 1 K, fine mesh) has a 20-gen run
+             (Entry 38). No milestone2 prompt file in prompt/ yet. Uncommitted: session.log,
+             logs/ga_run_2026-11-30_20gen.log (branch main).
+STATUS:      done; awaiting next task.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 40 (distance-based GA initialisation, Jiang 2002)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Now we have implemented the GA method ourselves but the issue is the result is very bad. So what we are thinking right now is to use this paper: 1-s2.0-S1359835X01001464-main.pdf To help us to initialize the paper.
+
+Right now you need to do three step:
+
+Step 1 read the paper and understand how to use distance to help for gate and vent optimization
+
+Step 2 Apply this concept to initialize the genetic algorithm so it's not wide search but search with a very narrow concept.
+
+Step 3: verify all the logic and then start the full run and generate a simulation result from 1 gate 1 vent to 5 gate and 5 vent and output the best performance one.
+
+(in progress; details appended below when done)
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 41 (question mid-run: where are the seeds)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+where can I see the distance seeds result
+
+ANSWER: outputs/ga_distance/seeds.csv, written when stage 1b (FAN check of all 25 seeds) ends; stage 1
+  (274 s) keeps the seeds in memory until then. Per diagonal case, figures/seed_vs_best.png at the end.
+STATUS: full run in progress.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 42 (question mid-run: GPU compute?)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+I'm wondering if we can further optimize this using GPU for compute?
+
+ANSWER: see summary below (no code changed; full run continues).
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 43 (question mid-run: stage 2 duration)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+how long would the second stage take?
+
+ANSWER: estimate ~8 h (range 7-10 h). Basis: 1G1V fine mesh = 241 s per 32-parallel wave (Entry 37);
+  mesh nodes measured: 2/4/6/8/10 ports = 7453/9263/10294/11268/12825; cost per run ~ n_nodes^2.2
+  (steps = nodes, per-step solve grows with n) -> ~4.3/7/9/11/14 min per wave; 11 waves per case
+  (initial population + 10 generations).
+STATUS: full run in stage 1b.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 44 (question mid-run: what stage 2 does)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+so to understand second stage after is to use this result to initialize the problem using GA to refine the gate and vent configuration?
+
+ANSWER: yes - seed = first member of the initial population, other 31 random within +-25 mm of each
+  seed port; gene_space keeps every later child (crossover, mutation) in that box; fitness = full FAN
+  run, 4 objectives (NSGA-II sort); best = shortest fill time among all evaluated layouts.
+STATUS: full run in stage 1b.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 45 (question mid-run: make stage 2 faster)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+how i can make the stage 2 faster?
+
+ANSWER: options listed (fewer generations; coarse-mesh GA + fine re-check of the best; fill several CVs
+  per FAN step; smaller port refinement). Recommended coarse-mesh screening after checking that coarse
+  and fine meshes rank the 25 seeds the same. No change made; awaiting team choice.
+STATUS: full run continues.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 46 (stage 2: coarse-mesh GA + fine re-check)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+1. Run the GA on a coarse mesh, then re-check on the fine mesh. Run the narrow GA on the 8 mm mesh, then re-simulate the top 32 layouts of each case on the 4/0.8 mm mesh (one wave per case).
+
+Let's do this I agree use the finer mesh just for the final result is ok
+
+(in progress; details appended below when done)
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 47 (questions mid-run: stage 1b view; ETA; continue)
+--------------------------------------------------------------------------------
+USER PROMPTS (verbatim):
+can you let me know when stage 1b ends and what i will be able to see?
+can you approx when this will finish for everything to complete?
+can you continue
+
+ANSWER: stage 1b ended after 978 s -> outputs/ga_distance/seeds.csv (25 seeds, all fills complete).
+  Distance PI vs FAN fill time over the 25 seeds: Spearman 0.987; fill / d_vent^2 = 0.00173 s/mm^2 (CV 13 %).
+  Old fine-mesh stage 2 stopped on purpose (exit 137) right after seeds.csv, per Entry 46.
+  ETA for the new run (seeds reused): ~2 h (coarse GA ~1 h, fine re-check ~45 min, figures ~15 min).
+  Interrupted smoke container killed and restarted.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 48 (plots: coarse mesh, seeds, refinement)
+--------------------------------------------------------------------------------
+USER PROMPTS (verbatim):
+can you plot me the coarser mesh result thanks
+just to clarify continue what you are working on. For the initialization what I want to see if the sim for all the seeds simulation result from the distance compute and to have an understanding what does the refinment GA have brought me
+
+ACTIONS / FILES:
+  outputs/ga_distance/coarse_mesh_check/coarse_vs_fine.{png,json} (one-off script in session scratchpad):
+    1G1V seed, coarse 8/1.6 mm 1946 nodes fill 257.50 s run 18.3 s; fine 4/0.8 mm 7493 nodes fill 257.97 s
+    run 222.9 s (under GA load) -> -0.2 % fill time, isochrones overlap.
+  utils/plot_ga_distance.py (new): seeds_overview.png (25 seeds, coarse display mesh, fine numbers from
+    seeds.csv) now; refinement.png (seed vs GA-refined maps + 4 objectives relative to seed) once
+    results.csv exists. Run: ./run.sh utils/plot_ga_distance.py
+STATUS: seeds_overview.png done; GA run 2 in progress.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 49 (independent per-layout figures)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+for the output can you not combine the result and just generate independent result like it normally should
+
+ACTIONS / FILES: utils/plot_ga_distance.py rewritten: per seed outputs/ga_distance/seeds/<g>G_<v>V/figures/
+  {isochrones,pressure_stages}.png on the fine 4/0.8 mm mesh; per GA case
+  <n>G_<n>V/figures/objectives_seed_vs_best.png. Combined seeds_overview.png deleted; combined
+  refinement figure dropped. Script queued to run right after the GA run ends (all cores free).
+STATUS: waiting for GA run 2.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 50 (clean GA folder)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you clean up the GA folder as I don't care about the coarse and fine comparison
+
+ACTIONS / FILES: deleted outputs/ga_distance/coarse_mesh_check/ (coarse_vs_fine.png/.json, coarse/ and
+  fine/ figure folders). Its numbers stay in Entry 48. GA run 2 untouched.
+STATUS: waiting for GA run 2.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 51 (status question)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+what are you working on right now and what I will get at the ned
+
+ANSWER: status of GA run 2 + list of final outputs (see reply).
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 52 (GA run 2 hung: SIGBUS, fixed; rerun)
+--------------------------------------------------------------------------------
+(status answer to Entry 51 found the run stalled)
+DIAGNOSIS: 1G1V coarse GA finished (149 s), then the fine re-check pool (32 spawned workers) hung with
+  load 0.1 for 15 min: 2 workers (container PIDs 392, 403) died with signal 7 (SIGBUS, kernel log) and
+  multiprocessing.Pool waits forever for a task whose worker died. Same SIGBUS seen on 2026-11-30.
+  Cause: Docker's 64 MB /dev/shm; MPI/PETSc use shared memory in every process. Fine meshing of the 32
+  layouts tested one by one: no crash (sliver hypothesis rejected).
+  The queued plot job started early on the run's exit=137; stopped after 16 s, nothing written.
+ACTIONS / FILES: run.sh --shm-size=4g; optimize.py parallel() and utils/plot_ga_distance.py use
+  ProcessPoolExecutor (spawn) so a dead worker raises instead of hanging. GA run 2 killed and restarted
+  (seeds reused): logs/ga_distance_run3_2026-12-02.log; plots chained on exit=0 only.
+
+================================================================================
+[2026-12-02] SESSION f22b313c-b014-42df-8702-3a61971db80f — Entry 53 (GA run 3 results; figure fixes)
+--------------------------------------------------------------------------------
+RESULTS (logs/ga_distance_run3_2026-12-02.log, exit 0, 6326 s total; fine 4/0.8 mm numbers):
+  case   seed fill -> best fill   best dry / weld / wasted [% pore]   coarse layouts, wall   fine re-check wall   rank corr
+  1G1V   257.88 -> 211.43 s (-18 %)   0.004 / 0 / 0.004               200, 147 s             305 s                1.00
+  2G2V    72.58 ->  68.28 s ( -6 %)   2.20 / 2.07 / 0.65              316, 307 s             529 s                1.00
+  3G3V    54.45 ->  51.74 s ( -5 %)   12.76 / 3.33 / 4.41             323, 397 s             640 s                1.00
+  4G4V    41.44 ->  34.48 s (-17 %)   15.78 / 3.10 / 3.19             313, 571 s             918 s                1.00
+  5G5V    29.12 ->  26.47 s ( -9 %)   30.53 / 3.91 / 8.12             315, 725 s             1195 s               0.99
+  OVERALL fastest: 5G5V 26.5 s. Note: best = shortest fill time only; dry spot and wasted resin grow with
+  the number of vents (5G5V dry +28 %, wasted +43 % vs its seed). 1G1V: 211.4 s vs 260.3 s of the old
+  20-generation wide GA (5 h 43 min).
+  Shm fix confirmed: no worker died. Per-seed figures written (plots exit 0), 70 PNG.
+FIXES: rtm/plotting.py fig_isochrones labels in s when the interval < 60 s (were all "0 min"; 60 s
+  experiments unchanged). utils/plot_ga_distance.py: 3-line title on objectives figure; also regenerates
+  the 5 best-layout isochrone/pressure figures. Re-run of the utility in progress.
+  Utility re-run (exit 0): 70 PNG regenerated (25 seeds x 2, 5 cases x 4); isochrone labels now in s;
+  objectives charts use 3 significant figures. Docs: experiment_configuration.md §4 (stage 2 coarse GA +
+  2b fine re-check, figures utility), generic_skills.md §3 folder layout, §4 shm note.
+STATUS (Entries 40-53): done. Open for the team: (1) "best" = shortest fill time only; dry spot / wasted
+  resin rise with vent count, choose a weighting or Pareto pick; (2) extra-vent rule for cases with more
+  vents than trapped-air regions is weak; (3) ports are 10 mm PLACEHOLDER holes and may lie inside the part.

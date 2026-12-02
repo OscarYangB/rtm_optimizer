@@ -61,6 +61,10 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
     placement_comparison.csv         the 4 objectives side by side, from the last multi-run invocation
     performance_log.csv              run times, one row per run (all experiments)
     geometry_check.png               utility output (utils/plot_geometry.py), not an experiment
+    ga_distance/                     optimize.py: seeds.csv (25 distance seeds + FAN check), results.csv (best per case)
+      seeds/<g>G_<v>V/figures/       utils/plot_ga_distance.py: isochrones.png, pressure_stages.png of each seed
+      <n>G_<n>V/{figures,data}/      best layout: isochrones.png, pressure_stages.png, seed_vs_best.png,
+                                     objectives_seed_vs_best.png; data/evaluations.csv (every layout tried)
     Experiment_<#>_P_.../
       Placement_<#>_G_..._V_.../     one folder per port layout, e.g. Placement_1_G_0-120.5_V_342.9-120.5
         figures/  figN_<what>.png    PNG at 150 dpi or more; units on the axes; K, φ, μ, Δp in the caption
@@ -80,7 +84,9 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
   - `./run.sh --all` runs every registered experiment.
   - `./run.sh utils/<script>.py` runs a utility script instead of `main.py`, e.g. `./run.sh utils/mms.py` (MMS verification, writes `outputs/mms/`).
   - `--placement 2` (or the full placement name) picks the port layout, default 1; `--all-placements` runs every layout and writes `outputs/placement_comparison.csv`. E.g. `./run.sh --all --all-placements` (all 8 runs in parallel, a few minutes).
-  - `./run.sh optimize.py` runs the genetic algorithm (pygad, installed into the container at start). It evaluates each generation in parallel, one process per CPU core (32 on the team machine); threads do not work (gmsh needs the main thread).
+  - Docker runs with `--shm-size=4g`: MPI needs shared memory in every process; the 64 MB default killed parallel workers with SIGBUS (Entry 52).
+  - `./run.sh optimize.py` runs the distance-seeded genetic algorithm (Entry 40: Jiang et al. 2002 seed + narrow FAN GA, 1G1V ... 5G5V, writes `outputs/ga_distance/`; `--smoke` = quick logic check on a coarse mesh, delete its output after) (pygad, installed into the container at start). It evaluates each generation in parallel, one process per CPU core (32 on the team machine); threads do not work (gmsh needs the main thread).
+    The previous wide-search GA is `legacy/optimize_wide.py`.
   - Runs execute in parallel, one process per run (`--workers`, default = number of CPU cores; `--workers 1` runs them one after another). The reference experiment runs first because experiments 3–4 overlay it. Run times in `performance_log.csv` are measured while other runs share the machine.
 - Regenerate outputs with the code; never edit figures or CSVs by hand.
 

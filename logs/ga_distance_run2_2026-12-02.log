@@ -1,0 +1,16 @@
+
+[notice] A new release of pip is available: 26.1.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+stages 1 + 1b skipped: 25 seeds read from outputs/ga_distance/seeds.csv
+stage 2: 1 gate(s), 1 vent(s), seed fill 257.9 s (fine)
+  1G1V generation 1/10, 35 s
+  1G1V generation 2/10, 48 s
+  1G1V generation 3/10, 61 s
+  1G1V generation 4/10, 73 s
+  1G1V generation 5/10, 86 s
+  1G1V generation 6/10, 98 s
+  1G1V generation 7/10, 110 s
+  1G1V generation 8/10, 123 s
+  1G1V generation 9/10, 135 s
+  1G1V generation 10/10, 149 s
+exit=137

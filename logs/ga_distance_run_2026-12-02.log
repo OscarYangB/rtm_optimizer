@@ -1,0 +1,7 @@
+
+[notice] A new release of pip is available: 26.1.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+stage 1 (distance seeds) done, 274 s
+stage 1b (FAN on 25 seeds) done, 978 s -> outputs/ga_distance/seeds.csv
+stage 2: 1 gate(s), 1 vent(s), seed fill 257.9 s
+exit=137

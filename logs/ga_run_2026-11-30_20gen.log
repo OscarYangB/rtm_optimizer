@@ -1,0 +1,26 @@
+
+[notice] A new release of pip is available: 26.1.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+generation 1/20 done, 2179 s
+generation 2/20 done, 3240 s
+generation 3/20 done, 4255 s
+generation 4/20 done, 5287 s
+generation 5/20 done, 6305 s
+generation 6/20 done, 7284 s
+generation 7/20 done, 8290 s
+generation 8/20 done, 9281 s
+generation 9/20 done, 10171 s
+generation 10/20 done, 11200 s
+generation 11/20 done, 12178 s
+generation 12/20 done, 13123 s
+generation 13/20 done, 14105 s
+generation 14/20 done, 15082 s
+generation 15/20 done, 16002 s
+generation 16/20 done, 16929 s
+generation 17/20 done, 17820 s
+generation 18/20 done, 18722 s
+generation 19/20 done, 19660 s
+generation 20/20 done, 20598 s
+THE ANSWER: is [0.31249956 0.17829061 0.00204314 0.00222729]
+Optimization completed in: 20598.926244725008
+exit=0
