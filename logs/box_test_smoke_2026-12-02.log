@@ -1,0 +1,29 @@
+
+[notice] A new release of pip is available: 26.1.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Test 2: 30 grid gates in 6 s; best coarse fill with dry spot <= 0.1 %: 185.9 s at (120.0,180.0) mm; fastest ignoring dry spot: 133.1 s at (180.0,120.0) mm (dry spot 3.3 %)
+1G_1V run 1/2 (±50 mm, seed not in generation 0)
+  1G1V generation 1/2, 2 s, best coarse fill 197.7 s
+  1G1V generation 2/2, 4 s, best coarse fill 197.7 s
+1G_1V run 2/2 (±50 mm, seed not in generation 0)
+  1G1V generation 1/2, 3 s, best coarse fill 205.3 s
+  1G1V generation 2/2, 4 s, best coarse fill 188.4 s
+  1G_1V run 1: fill 199.87 s (-5.5 % vs run 3 best), ports 35 mm max / 31 mm mean from run 3 best
+  1G_1V run 2: fill 191.21 s (-9.6 % vs run 3 best), ports 27 mm max / 23 mm mean from run 3 best
+Test 2: grid optimum gate (120.0,180.0) mm, fine 188.55 s; run 3 best gate is 57 mm away (211.43 s)
+2G_2V run 1/2 (±50 mm, seed not in generation 0)
+  2G2V generation 1/2, 3 s, best coarse fill 82.0 s
+  2G2V generation 2/2, 5 s, best coarse fill 82.0 s
+2G_2V run 2/2 (±50 mm, seed not in generation 0)
+  2G2V generation 1/2, 3 s, best coarse fill 77.1 s
+  2G2V generation 2/2, 5 s, best coarse fill 76.1 s
+  2G_2V run 1: fill 82.73 s (+21.2 % vs run 3 best), ports 66 mm max / 44 mm mean from run 3 best
+  2G_2V run 2: fill 77.29 s (+13.2 % vs run 3 best), ports 38 mm max / 32 mm mean from run 3 best
+
+1G_1V run 1:  199.87 s (-5.5 %), max port distance  35.4 mm, same layout: False
+1G_1V run 2:  191.21 s (-9.6 %), max port distance  27.2 mm, same layout: False
+2G_2V run 1:   82.73 s (+21.2 %), max port distance  65.9 mm, same layout: False
+2G_2V run 2:   77.29 s (+13.2 %), max port distance  38.1 mm, same layout: False
+-> outputs/ga_distance_smoke/box_test/summary.csv
+Box test completed in 57 s
+exit=0

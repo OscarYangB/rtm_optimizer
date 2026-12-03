@@ -7,9 +7,11 @@ Why: the wide GA (legacy/optimize_wide.py) placed ports at random over the whole
 converged poorly. Here every case starts from a layout that is already good by geometry.
 
 Stage 1  seed, no flow simulation (rtm/distance.py, ~50 ms per layout). For every number of
-         gates and vents (1-5 x 1-5) a GA over the gate positions minimises the paper's
-         performance index PI = d_vent/d_max + 1000 A_v/A; the vents follow from the gates by
-         the paper's rule (one vent at the farthest point of each trapped-air region).
+         gates and vents (1-5 x 1-5) a GA over the gate positions minimises
+         PI = d_fill/d_max (distance to the last point to fill; Entry 58 replaced the paper's
+         d_vent/d_max + 1000 A_v/A, which assumed trapped air that our FAN model does not have);
+         the vents follow from the gates by the paper's rule (one vent at the farthest point of
+         each cut-off region, latest-filled regions first).
 Stage 1b every seed is simulated once with FAN (one parallel wave) -> seeds.csv.
 Stage 2  narrow FAN GA, for 1 gate + 1 vent ... 5 gates + 5 vents (rtm/objective.py): the team's
          4-objective GA (fill time, dry spot, weld line, wasted resin; pygad NSGA-II sort), but
@@ -137,23 +139,40 @@ def make_fitness(n_gates, mesh):
     return fitness
 
 
-def narrow_ga(seed, mesh, pop, generations, workers):
+def best_fill(fitness):
+    """Shortest fill time [s] in a population (fitness = minus the 4 objectives)."""
+    return float(-np.asarray(fitness)[:, 0].max())
+
+
+def narrow_ga(seed, mesh, pop, generations, workers, box=SEARCH_BOX, rng_seed=None, include_seed=True):
+    """FAN GA with every port coordinate within +-box of the seed. Defaults = optimize.py run;
+    box / rng_seed / include_seed are for the search-box test (utils/optimize_box_test.py).
+    Returns (evaluated layouts, wall time [s], best fill time of generation 0, 1, ..., generations)."""
     n_g = seed["n_gates"]
+    rng_seed = n_g if rng_seed is None else rng_seed
     x0 = np.ravel(seed["gates"] + seed["vents"])
     top = np.tile([CFG.L, CFG.W], len(x0) // 2)
-    lo, hi = np.clip(x0 - SEARCH_BOX, 0, top), np.clip(x0 + SEARCH_BOX, 0, top)
-    rng = np.random.default_rng(n_g)
-    init = np.vstack([x0, rng.uniform(lo, hi, (pop - 1, x0.size))])   # seed + random in the box
+    lo, hi = np.clip(x0 - box, 0, top), np.clip(x0 + box, 0, top)
+    rng = np.random.default_rng(rng_seed)
+    rand = rng.uniform(lo, hi, (pop - include_seed, x0.size))
+    init = np.vstack([x0, rand]) if include_seed else rand   # (seed +) random layouts in the box
+    history = []
+
+    def on_generation(g):
+        if not history:
+            history.append(best_fill(g.previous_generation_fitness))   # generation 0
+        history.append(best_fill(g.last_generation_fitness))
+        print(f"  {n_g}G{n_g}V generation {g.generations_completed}/{generations}, "
+              f"{time.perf_counter() - tic:.0f} s, best coarse fill {history[-1]:.1f} s", flush=True)
+
     tic = time.perf_counter()
     ga = pygad.GA(num_generations=generations, initial_population=init, num_parents_mating=8,
                   fitness_func=make_fitness(n_g, mesh),
                   gene_space=[dict(low=a, high=b) for a, b in zip(lo, hi)],
                   keep_elitism=2, crossover_type="uniform", mutation_type="random",
                   mutation_probability=0.2, mutation_by_replacement=True, save_solutions=True,
-                  parallel_processing=["process", workers], random_seed=n_g, suppress_warnings=True,
-                  on_generation=lambda g: print(f"  {n_g}G{n_g}V generation {g.generations_completed}"
-                                                f"/{generations}, {time.perf_counter() - tic:.0f} s",
-                                                flush=True))
+                  parallel_processing=["process", workers], random_seed=rng_seed, suppress_warnings=True,
+                  on_generation=on_generation)
     ga.run()
     rows = {}
     for sol, fit in zip(ga.solutions, ga.solutions_fitness):   # every layout evaluated
@@ -161,7 +180,7 @@ def narrow_ga(seed, mesh, pop, generations, workers):
         if fit[0] > -PENALTY:
             rows[mm(gates) + mm(vents)] = dict(gates=gates, vents=vents,
                                                **{k: -v for k, v in zip(NAMES, fit)})
-    return list(rows.values()), time.perf_counter() - tic
+    return list(rows.values()), time.perf_counter() - tic, history
 
 
 # ---------------- figure: distance map with seed and best layout ----------------
@@ -256,7 +275,7 @@ if __name__ == "__main__":
     for n in range(1, n_max + 1):
         seed = next(s for s in seeds if s["n_gates"] == n and s["n_vents"] == n)
         print(f"stage 2: {n} gate(s), {n} vent(s), seed fill {seed['fill_time_s']:.1f} s (fine)", flush=True)
-        rows, wall = narrow_ga(seed, coarse, pop, gens, workers)
+        rows, wall, _ = narrow_ga(seed, coarse, pop, gens, workers)
         rows.sort(key=lambda r: r["fill_time_s"])
         tic = time.perf_counter()
         top = rows[:top_fine]

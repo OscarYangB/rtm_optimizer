@@ -65,6 +65,8 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
       seeds/<g>G_<v>V/figures/       utils/plot_ga_distance.py: isochrones.png, pressure_stages.png of each seed
       <n>G_<n>V/{figures,data}/      best layout: isochrones.png, pressure_stages.png, seed_vs_best.png,
                                      objectives_seed_vs_best.png; data/evaluations.csv (every layout tried)
+      box_test/                      utils/optimize_box_test.py (Entry 56): summary.csv; <n>G_<n>V/figures/{layouts,convergence}.png,
+                                     data/{evaluations,history}.csv; 1G_1V/{figures/grid_map.png,data/grid.csv}
     Experiment_<#>_P_.../
       Placement_<#>_G_..._V_.../     one folder per port layout, e.g. Placement_1_G_0-120.5_V_342.9-120.5
         figures/  figN_<what>.png    PNG at 150 dpi or more; units on the axes; K, φ, μ, Δp in the caption

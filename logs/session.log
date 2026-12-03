@@ -1193,3 +1193,137 @@ FIXES: rtm/plotting.py fig_isochrones labels in s when the interval < 60 s (were
 STATUS (Entries 40-53): done. Open for the team: (1) "best" = shortest fill time only; dry spot / wasted
   resin rise with vent count, choose a weighting or Pareto pick; (2) extra-vent rule for cases with more
   vents than trapped-air regions is weak; (3) ports are 10 mm PLACEHOLDER holes and may lie inside the part.
+
+==== Entry 54 (2026-12-02) ====
+PROMPT: "for the simulation is the top and buttom different in preameability"
+ACTION: Checked rtm/config.py and optimize.py. Answer: no. The ga_distance run uses RTMConfig() defaults,
+  i.e. uniform anisotropic K = diag(2e-9, 1e-9) m^2 over the whole part (K_top = K_bottom = None).
+  The two-region option (K_bottom for y < W/2, K_top for y > W/2) exists in config but was not used;
+  rtm/distance.py also assumes one uniform K (stretch y by sqrt(Kx/Ky)). No code changed.
+
+==== Entry 55 (2026-12-02) ====
+PROMPT: "what is my constraint that how much can I be away from the initialization"
+ACTION: Answered from optimize.py (no change): SEARCH_BOX = 0.025 m, each port's x and y independently
+  within +-25 mm of its distance seed (a 50 x 50 mm square, clipped to the part); max straight-line
+  move ~35 mm (corner). Then snap to edge if within 5 mm, reject layouts with port centres < 12 mm apart.
+  Hard box: pygad gene_space bounds, mutation samples inside it. Tunable via SEARCH_BOX.
+
+==== Entry 56 (2026-12-02) ====
+PROMPT: "So the main question we need to answer here is does this GA actual work. My Teammates are suggesting to make the GA search region bigger to 50mm and see if the result still converges to this current point. Can you look into and design an experiment and update the result?"
+ACTION: (in progress) Quick check of run 3: best ports moved up to 24.4 mm from the seed; 4 coordinates
+  (1G1V gate y, 3G3V x2, 5G5V x1) ended within 2 mm of the +-25 mm box edge -> the box may be binding.
+  Design (utils/optimize_box_test.py; experiment_configuration.md §4 "Search-box test"):
+  Test 1: +-50 mm box, 3 independent GA runs per case 1G1V..5G5V (rng 100k+n), seed NOT in
+    generation 0 (else elitism anchors every run to the seed); same pop 32 / 10 gens / coarse mesh;
+    top 10 coarse per run re-checked fine. "Same layout" = every port <= 10 mm from run 3 best and
+    fill time within 2 %. Convergence curve per run (best coarse fill per generation).
+  Test 2: 1G1V ground truth, gate on a 10 mm grid over the whole part, vent fixed (342.9, 0) mm,
+    coarse; optimum = fastest gate with dry spot <= 0.1 % pore (the smoke test showed a centre gate
+    fills fastest but traps air in 3 corners, so fill time alone would pick a wrong answer).
+  Code: optimize.narrow_ga gets box / rng_seed / include_seed / per-generation history (defaults
+    reproduce run 3); run.sh installs pygad for *optimize*.py. Smoke test passed after fixing a
+    grid.csv column bug and figure clipping; smoke output deleted.
+  Full run started: logs/box_test_run_2026-12-02.log (~3 h).
+
+==== Entry 57 (2026-12-02) ====
+PROMPT: "[image: 1G_1V layouts.png] wait this means the solution is not converging. it's just pushing it all the way to the max region. Can you look into that does not make sense"
+FINDING: Correct observation. 1G1V +-50 mm box for the gate = x 0-93.5, y 140.6-240.6 mm; the 3 runs end at
+  (91.7,144.6) (90.4,141.0) (89.4,143.5) mm = within ~4 mm of the box corner nearest the part centre.
+  Test 2 grid (vent fixed at (342.9,0)): fill time has ONE smooth basin with the minimum at the centre,
+  gate (170,130) mm: 136.9 s coarse / 137.4 s fine, dry spot 0.02 %. The GA does what a bounded
+  optimiser should: the optimum is outside the box, so it goes to the box point closest to it.
+  All 3 runs agree (178-180 s fine), so the GA is consistent; the box (the seed) is the problem.
+  Root cause: the seed (Jiang 2002) assumes air is trapped in every region cut off from the vents
+  (PI = 124.8 for the centre gate: 4 groups, 12.4 % A_v), but our FAN model (A5, rtm/fan.py) puts
+  p_vent at every unfilled node, so cut-off regions still fill; FAN dry spot = unfilled volume when
+  resin first reaches a vent (Eq. 9), ~0 for the centre gate. The seed is aimed at the wrong target.
+  Note: history.csv best-per-generation is not monotone (NSGA-II elitism keeps Pareto members, not
+  the min fill time); convergence.png plots the running minimum.
+
+==== Entry 58 (2026-12-02) ====
+PROMPT: "[pasted my Entry 57 explanation + 2 suggestions] Can you do this thanks. I want to identify and fix the problem before continuing"
+ACTION:
+  - Stopped the +-50 mm box test (old seeds) during 2G2V (exit 137). Kept its finished 1G1V output:
+    outputs/ga_distance/box_test/ -> box_test_50mm/.
+  - utils/optimize_box_test.py: --box <mm> (0 = whole part), --cases <n>; output box_test_<box>mm or
+    box_test_whole_part. 1G1V summary adds gate distance to the grid optimum.
+  - Check 1 (GA itself): ./run.sh utils/optimize_box_test.py --box 0 --cases 1 (1G1V, gate and vent
+    free over the whole part, 3 runs, seed not in generation 0) -> logs/box_test_whole_part_2026-12-02.log
+  - Fix 2 (seed): rtm/distance.py score PI = d_fill/d_max (distance to the last point to fill),
+    no trapped-air penalty; vents to the latest-filled cut-off groups first (was: largest area).
+    Paper version kept in legacy/distance_paper_pi.py. Check: centre gate (171.5,120.5) PI 0.500,
+    (170,130) 0.522, old 1G1V seed (43.5,190.6) 0.833 -> the new seed lands at the centre.
+    optimize.py docstring and experiment_configuration.md §4 updated.
+  RESULT check 1 (1G1V GA over the whole part, 3 runs, seed not in generation 0; box_test_whole_part):
+    run 1 135.26 s fine, gate (174.0,124.3) mm, 7 mm from the grid optimum (170,130) 137.37 s
+    run 2 136.67 s, gate (169.3,112.8), 17 mm;  run 3 146.22 s, gate (143.6,125.4), 27 mm, still
+    improving at generation 10. -> The GA works: from random starts it finds the true optimum basin;
+    10 generations x 32 is slightly short for a whole-part search. The old 1G1V result (211 s) was
+    limited by the seed's box, not by the GA.
+  Old outputs (paper PI seeds) moved: outputs/ga_distance -> outputs/ga_distance_paper_pi/ (run 3
+    results + box_test_50mm + box_test_whole_part), for comparison.
+  Run 4 started with the new seeds: ./run.sh optimize.py -> logs/ga_distance_run4_2026-12-02.log,
+    then utils/plot_ga_distance.py -> logs/plot_ga_distance_run4_2026-12-02.log (~2 h + plots).
+
+==== Entry 59 (2026-12-02) ====
+PROMPT: "so question are we still applying the 50mm constraint from initialization. I'm not sure what is the best way to approach it now"
+ANSWER: No. Run 4 (optimize.py) uses SEARCH_BOX = 0.025 (+-25 mm around the new seeds); +-50 mm was
+  only the box-test script. Recommended: keep +-25 for run 4, then check box-edge hits, then repeat
+  the +-50 mm test (3 runs, seed not in gen 0) on the new seeds; if they agree with +-25 and nothing
+  is pinned, the result is trustworthy; if pinned, recentre the box on the best and run again.
+
+==== Entry 60 (2026-12-02) ====
+PROMPT: "After this run complete can you run the whole scene to generate a the whole search and to double check?"
+ACTION: Queued after run 4 + plots (only if both exit 0): ./run.sh utils/optimize_box_test.py --box 0
+  -> outputs/ga_distance/box_test_whole_part/ (1G1V...5G5V, GA over the whole part, 3 runs each, seed
+  not in generation 0, same pop 32 / 10 generations; 1G1V grid ground truth) ->
+  logs/box_test_whole_part_run4_2026-12-02.log (~3 h). Labels in the script now say "±25 mm best"
+  (compares with the run 4 results) and the grid title uses the actual vent.
+
+==== Entry 61 (2026-12-02) ====
+PROMPT: "wait where is the new seedings and can you plot like what we do before"
+ACTION: seeds.csv not written yet (run 4 stage 1 done 22:51; stage 1b, fine FAN of the 25 seeds, running).
+  Queued utils/plot_ga_distance.py to start as soon as outputs/ga_distance/seeds.csv exists (seeds only,
+  since results.csv does not exist yet) -> outputs/ga_distance/seeds/<g>G_<v>V/figures/;
+  logs/plot_seeds_run4_2026-12-02.log. It shares the cores with stage 2 for ~20 min.
+  Run 4 stage 1b done (1008 s): new seeds.csv. 1G1V seed = centre gate (171.7,120.8) mm, 132.35 s fine
+  (old seed 257.88 s, old GA best 211.43 s). Diagonal new seeds vs old GA bests (fill s / dry spot %):
+  2G2V 66.61/2.98 vs 68.28/2.20; 3G3V 49.67/3.83 vs 51.74/12.76; 4G4V 27.95/6.01 vs 34.48/15.78;
+  5G5V 24.75/7.35 vs 26.47/30.53 -> the new seeds alone beat every old GA result on fill time.
+  Seed figures for the new seeds written (logs/plot_seeds_run4_2026-12-02.log, exit 0): 25 folders,
+  50 PNGs in outputs/ga_distance/seeds/<g>G_<v>V/figures/. Checked 1G1V (centre gate, elliptical
+  isochrones, 132 s) and 5G5V (25 s). Note: in 5G5V the vent at (0,241) is hidden under the figure's
+  objectives box (top-left corner); plotting issue only.
+  Run 4 stage 2: 1G1V GA best = seed (132.3 s), 199 coarse layouts, rank corr 0.99.
+  RUN 4 RESULT (new seeds, +-25 mm, 7614 s, exit 0), fine mesh, best fill s (seed) / dry spot %:
+    1G1V 132.35 (132.35) / 0.02     old 211.43
+    2G2V  66.61 ( 66.61) / 2.98     old  68.28
+    3G3V  45.28 ( 49.67) / 3.71     old  51.74
+    4G4V  27.51 ( 27.95) / 5.86     old  34.48
+    5G5V  24.75 ( 24.75) / 7.35     old  26.47 (dry 30.5)   OVERALL BEST 5G5V 24.75 s
+  Box-edge check: 0 best-port coordinates within 2 mm of the +-25 mm box edge in any case (run 3 had 4).
+  Plots (utils/plot_ga_distance.py) then whole-part check follow automatically.
+  WHOLE-PART CHECK RESULT (new seeds; box_test_whole_part; 10280 s, exit 0). GA over the whole part,
+  3 runs/case, pop 32 x 10 generations, seed not in gen 0; fine fill vs run 4 (+-25 mm) best,
+  gate-only distance to the +-25 best (vents ignored: in FAN they barely affect fill time):
+    1G1V 135.3 / 136.7 / 146.2 s vs 132.4 (+2..+10 %), gate 4 / 8 / 28 mm away -> CONFIRMS run 4
+         (1G1V grid with vent (0,0): best (180,130) 139.6 s fine; run 4 gate 12 mm away and faster)
+    2G2V 78.1 / 78.2 / 79.6 vs 66.6 (+17..+20 %), gates 14-112 mm mean
+    3G3V 59.3 / 63.1 / 59.8 vs 45.3 (+31..+39 %)
+    4G4V 44.5 / 41.9 / 40.7 vs 27.5 (+48..+62 %)
+    5G5V 44.0 / 34.9 / 28.4 vs 24.8 (+15..+78 %)
+  No whole-part run beat run 4 in any case. For 2G-5G the whole-part GA is NOT converged at this budget
+  (best coarse fill gen 0 -> gen 10: 5G5V run 3 38.4 -> 38.4, 4G4V run 1 45.3 -> 45.3) and its bests
+  have 18-96 % dry spot (vents next to gates). So it confirms 1G1V and shows seeding is essential,
+  but is only weak evidence for 2G-5G. Stronger check for 2G-5G: the +-50 mm test on the new seeds.
+
+--------------------------------------------------------------------------------
+[2026-12-03] SESSION f22b313c — Entry 62 (status check)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+is it done
+
+DECISIONS:   Status check only; no new runs started.
+ACTIONS / FILES:   none (this entry only).
+RESULTS:     All runs finished with exit 0: run 4 (7614 s), seed/best figures (plot_ga_distance), whole-part check on new seeds (10280 s). No optimisation container running.
+STATUS:      done; ±50 mm test on new seeds (2G–5G, ~3 h) offered, awaiting team decision.

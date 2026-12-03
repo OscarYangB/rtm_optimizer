@@ -1,16 +1,23 @@
-"""Mesh-distance gate/vent placement (Jiang, Zhang & Wang, Compos. Part A 33 (2002) 471-481).
+"""Mesh-distance gate/vent placement, after Jiang, Zhang & Wang, Compos. Part A 33 (2002) 471-481,
+with the score changed to match our FAN model (Entry 58).
 
 Idea (paper Sec. 2): resin reaches the points closest to a gate first. With only the distance
 d_i from every node to its nearest gate, and no flow simulation, we can
   - find the vents (Sec. 2.2): fill the nodes in order of d. Whenever the unfilled region splits
-    into separate groups, each group can trap air, so it needs a vent, placed at its farthest node;
-  - score a layout (Eq. 1):   PI = d_vent / d_max + k * A_v / A
-        d_vent  largest gate-to-vent distance (the last vent to be reached, i.e. the fill length)
+    into separate groups, each group is reached last at its farthest node, where a vent goes;
+  - score a layout:   PI = d_fill / d_max
+        d_fill  distance to the LAST point to fill (largest d_i); fill time ~ d_fill^2
         d_max   largest distance between two points of the part (normalises PI)
-        A_v     area of the trapped-air groups that have no vent (dry spots), k = 1000
-    PI < 1 is a good design; PI > 1 means a dry spot (paper Sec. 2.3).
 optimize.py minimises PI (milliseconds per layout) to find the seed layout for each number of
 gates and vents, and then runs the FAN GA only in a narrow box around that seed.
+
+Why not the paper's score (Eq. 1, PI = d_vent/d_max + 1000 A_v/A; kept in legacy/distance_paper_pi.py):
+it assumes air is trapped in every region cut off from the vents and penalises it heavily. Our
+FAN model has no air (A5: every unfilled node is at the vent pressure), so cut-off regions still
+fill, and its dry spot is only the volume still empty when resin first reaches a vent (Eq. 9).
+The paper's score put the 1G1V seed in a corner; the FAN optimum is a centre gate (137 s vs
+211 s, Entry 57). Here vents go to the latest-filled groups first, which is what keeps FAN's
+dry spot small; A_v (cut-off area left without a vent) is still reported, not penalised.
 
 Two adaptations to our part:
   1. The part is a convex rectangle, so the paper's mesh distance (shortest path inside the part)
@@ -23,7 +30,6 @@ Two adaptations to our part:
 """
 import numpy as np
 
-K_PENALTY = 1000.0   # paper's dry-spot weight k
 MIN_GROUP = 0.002    # a group smaller than 0.2 % of the area is grid noise, not trapped air
 
 
@@ -89,20 +95,19 @@ class DistanceModel:
         return sorted(groups, key=lambda g: -g[1])
 
     def layout(self, gates, n_vents):
-        """Vents for the given gates by the paper's rule, and the performance index PI (Eq. 1).
+        """Vents for the given gates, and the score PI = d_fill / d_max.
 
-        The n_vents largest trapped-air groups get a vent at their farthest node; groups left
-        without a vent count as dry spot area A_v. If there are more vents than groups, each
-        extra vent goes to the node farthest from every gate and every vent placed so far.
-        Returns dict(vents=[(x, y)], PI, d_vent [m], A_v [m^2], n_groups)."""
+        The n_vents groups that fill LAST get a vent at their farthest node (paper's rule, ordered
+        by fill distance instead of area); A_v = area of the groups left without a vent (reported
+        only). If there are more vents than groups, each extra vent goes to the node farthest
+        from every gate and every vent placed so far.
+        Returns dict(vents=[(x, y)], PI, d_fill [m], d_vent [m], A_v [m^2], n_groups, d)."""
         d = self.fill_distance(gates)
-        groups = self.vent_groups(d)
+        groups = sorted(self.vent_groups(d), key=lambda g: -d[g[0]])   # latest-filled first
         nodes = [g[0] for g in groups[:n_vents]]
         A_v = sum(g[1] for g in groups[n_vents:])
         while len(nodes) < n_vents:
             far = np.min([d] + [self.dist(self.xy[k]) for k in nodes], axis=0)
             nodes.append(int(np.argmax(far)))
-        d_vent = d[nodes].max()
-        PI = d_vent / self.d_max + K_PENALTY * A_v / self.area.sum()
-        return dict(vents=[tuple(self.xy[k]) for k in nodes], PI=PI, d_vent=d_vent, A_v=A_v,
-                    n_groups=len(groups), d=d)
+        return dict(vents=[tuple(self.xy[k]) for k in nodes], PI=d.max() / self.d_max, d_fill=d.max(),
+                    d_vent=d[nodes].max(), A_v=A_v, n_groups=len(groups), d=d)
