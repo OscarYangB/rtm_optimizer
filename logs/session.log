@@ -1327,3 +1327,37 @@ DECISIONS:   Status check only; no new runs started.
 ACTIONS / FILES:   none (this entry only).
 RESULTS:     All runs finished with exit 0: run 4 (7614 s), seed/best figures (plot_ga_distance), whole-part check on new seeds (10280 s). No optimisation container running.
 STATUS:      done; ±50 mm test on new seeds (2G–5G, ~3 h) offered, awaiting team decision.
+
+--------------------------------------------------------------------------------
+[2026-12-03] SESSION f22b313c — Entry 63 (±50 mm box test on new seeds)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Run the 50mm test for validation please
+
+DECISIONS:   Teammates' validation test on the Entry 58 seeds: box ±50 mm around each seed, seed NOT in generation 0, 3 repeats per case (rng 100·(k+1)+n), top 10 per run re-checked on the fine 4/0.8 mm mesh; 1G1V also gets the 10 mm grid ground truth. All cases 1G1V–5G5V (1G1V kept because it was the case pinned to the box edge before the fix). Pass = every port within 10 mm and fill within 2 % of run 4.
+ACTIONS / FILES:   ./run.sh utils/optimize_box_test.py --box 50 -> outputs/ga_distance/box_test_50mm/; log logs/box_test_50mm_run4_2026-12-03.log
+RESULTS:     (pending)
+STATUS:      running
+
+[2026-12-03] Entry 63 RESULTS (±50 mm box test, new seeds; 10510 s, exit 0; outputs/ga_distance/box_test_50mm/)
+  fine-mesh fill [s] (vs run 4 ±25 mm best), max port distance to run 4 best [mm], dry spot [% pore]
+  1G1V  133.10 (+0.6 %) 1.3 mm SAME | 133.42 (+0.8 %) 2.0 mm SAME | 135.61 (+2.5 %) 8.1 mm   dry 0.01–0.38 %
+        grid optimum (vent 0,0) 139.6 s; GA gates 10–14 mm from it and faster -> 1G1V converges to run 4 point.
+  2G2V  71.0 / 72.4 / 71.5 (+6.6–8.6 %), 27–42 mm, dry 15–24 % (run 4: 66.61 s, 2.98 %)
+  3G3V  49.5 / 48.3 / 48.3 (+6.5–9.2 %), 31–42 mm, dry 6–20 %  (run 4: 45.28 s, 3.71 %)
+  4G4V  31.5 / 32.0 / 32.8 (+14.5–19.3 %), 43–53 mm, dry 51–69 % (run 4: 27.51 s, 5.86 %)
+  5G5V  29.2 / 29.2 / 26.2 (+5.8–18.0 %), 47–53 mm, dry 46–78 % (run 4: 24.75 s, 7.35 %)
+  No ±50 run beat run 4 on fill time or dry spot. 3G–5G coarse best still changing at generation 10
+  (not converged with 32 × 10 from a random start); same pattern as the whole-part check (Entry 61).
+STATUS: done. Run 4 layouts stand; 1G1V validated; 2G–5G only "not beaten" (GA budget too small to re-find them).
+
+--------------------------------------------------------------------------------
+[2026-12-03] SESSION f22b313c — Entry 64 (where are the ±50 mm plots)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+where is the result plotted
+
+DECISIONS:   Question only; pointed to existing figures.
+ACTIONS / FILES:   none.
+RESULTS:     outputs/ga_distance/box_test_50mm/<n>G_<n>V/figures/{layouts,convergence}.png, 1G_1V/figures/grid_map.png
+STATUS:      done
