@@ -1361,3 +1361,112 @@ DECISIONS:   Question only; pointed to existing figures.
 ACTIONS / FILES:   none.
 RESULTS:     outputs/ga_distance/box_test_50mm/<n>G_<n>V/figures/{layouts,convergence}.png, 1G_1V/figures/grid_map.png
 STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 65 (explain the ±25 mm pipeline)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Now read this project and tell me the whole pipeline for a 25mm convergence. How did we generate the seedings and how does the seedings pass to and optimize further
+
+DECISIONS:   Explanation only, from optimize.py, rtm/distance.py, rtm/objective.py, seeds.csv, results.csv, Entries 54-64.
+ACTIONS / FILES:   none (this entry only).
+RESULTS:     Explained stage 1 (distance GA, PI = d_fill/d_max, vents from cut-off groups), 1b (fine FAN of 25 seeds),
+             stage 2 (seed + 31 random layouts in ±25 mm box, coarse NSGA-II 32x10), 2b (top 32 fine re-check).
+             Noted: only nGnV seeds enter stage 2; 1G1V, 2G2V and 5G5V best = seed unchanged.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 66 (why only 3G3V and 4G4V improved on the seed)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+why 3G3V and 4G4v have a different result than the seeding and the other three does not?
+
+DECISIONS:   Analysis only, from run 4 evaluations.csv, the GA log and rtm/distance.py (host numpy, no FAN runs).
+ACTIONS / FILES:   none.
+RESULTS:     Seed rank by coarse fill among all evaluated layouts: 1G1V 1st/199, 2G2V 1st/323, 5G5V 1st/311 (nothing in the
+             ±25 mm box beat it); 4G4V 2nd/320 (1 layout better, -1.6 %, found gen 7); 3G3V 60th/323 (59 better, -8.8 %).
+             GA bests have a WORSE distance score than the seeds (3G PI 0.3587 -> 0.3710; 4G 0.2564 -> 0.2612): PI is
+             minimax on distance, nearly flat with many ties, and FAN prefers a slightly different point.
+             3G best moved gates inward ~20 mm from the walls (y 17.5 -> 37.1, x 33.4 -> 54.5).
+             Side finding: NSGA-II elitism drops the min-fill layout (3G3V best coarse 45.2 at gen 7 -> 46.5 at gen 10;
+             4G4V 27.4 at gen 7 -> 27.8); results are recovered only because save_solutions keeps every evaluation.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 67 (where did the trapped-air term go; stage 1 vs stage 2 misalignment)
+--------------------------------------------------------------------------------
+USER PROMPTS (verbatim):
+[image: old 1G1V seed_vs_best.png] > Score: PI = d_fill / d_max where did the trapped area go
+Our first time doing it in the picture here. This term is included and the issue is not an issue/ But when now we are doing the new ones, The inlet are at the center and the Trapped area of air term is been eliminated. can you look at the result/ Is it because In our second stage of optimization something we didn't consider that cause the issue?
+Can you put out what is the conversation in entry 58
+Can you continue this. I still need this result
+The main thing I'm asking is there anything misaligned between stage 1(Initialization) and stage 2(Optimizing for the four objective) That cause this to be removed
+
+DECISIONS:   Measured trapped air directly from FAN node fill times (no code change in the project).
+ACTIONS / FILES:   scratch script (not in project): /tmp/claude-1000/.../scratchpad/trapped.py, run in dolfinx docker,
+             fine 4/0.8 mm mesh. For each layout: sweep 800 fill-time levels; any connected unfilled region with
+             no vent node = cut off (trapped air). Void estimate = cut-off volume * p_vent/p_inlet (Boyle).
+RESULTS (fill s / Eq.9 dry spot % / cut-off volume % pore / void estimate % pore):
+   run4 1G1V 132.4 / 0.02 / 16.82 / 1.88   (pockets 11.4 % to (343,0) and 5.4 % (0,241), cut off at ~96 s)
+   run4 2G2V  66.6 / 2.96 /  0.69 / 0.08
+   run4 3G3V  totals lost (output truncated); largest pockets 0.16 %, 0.13 %
+   run4 4G4V  27.5 / 5.91 /  9.02 / 1.01
+   run4 5G5V  24.7 / 7.36 /  1.27 / 0.14
+   run3 1G1V (old paper-PI) 211.4 / 0.00 / 0.11 / 0.01
+   Answer: yes, misaligned. Stage 2's four objectives (Okabe) cannot see trapped air, because FAN A5 sets every
+   unfilled node to p_vent, so cut-off regions keep filling; Eq. 9 dry spot only counts unfilled volume when resin
+   first reaches a vent. Old stage 1 penalised trapped air; stage 2 did not. Entry 58 aligned stage 1 to stage 2
+   (dropped the term) instead of adding trapped air to stage 2. The centre gate's 132 s comes with 16.8 % of
+   the pore volume cut off from the vent.
+STATUS:      done; proposed fix (5th objective = cut-off volume) awaiting team decision.
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 68 (trapped air in both stages; run 5)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Make stage 2 see trapped air, then let stage 1 match it again:
+
+Yes let's make Stage 1 have the trapped air objective and update my Stage 2 correspondingly. Please Keep rename the previous run result and do the new run
+
+DECISIONS:
+  - Stage 2: 5th objective trapped_air_m2 = pore volume of unfilled regions cut off from every vent before they
+    fill (FAN node fill times + mesh edges, scipy connected_components at 500 fill-time levels; pockets
+    < 0.2 % pore = noise, same rule as stage 1 MIN_GROUP). FAN physics (A5) unchanged.
+  - Stage 1: PI = d_fill/d_max + 1000 A_v/A (paper weight); vents to LARGEST cut-off groups first (paper rule).
+    Overlap penalty 10 -> 1e4 (must exceed the trapped-air term).
+  - Ranking (rank_key) in stage 2/2b = no trapped air first, then fill time (same priority as stage 1).
+    Seed always included in the fine re-check (smoke test: a 0.27 % coarse-mesh noise pocket dropped the
+    1G1V seed from the re-check; on the fine mesh it has 0 % trapped air).
+  - best_fill per generation = shortest fill among trapped-free layouts.
+ACTIONS / FILES:
+  outputs/ga_distance -> outputs/ga_distance_run4_no_trapped_air (run 4 kept)
+  rtm/objective.py (trapped_air, NAMES 5), rtm/distance.py (score + docstring history), optimize.py,
+  rtm/plotting.py (objectives label), utils/plot_ga_distance.py (5 bars), prompt/experiment_configuration.md §4.
+  Stage 1 check (host): centre gate + 1 vent A_v 15.8 % (FAN 16.8 %) -> PI 158.5; old seed (43.5,190.6) PI 0.833.
+  Smoke test passed (186 s), smoke output deleted. Not updated: utils/optimize_box_test.py best = fill only.
+  Run 5 started: ./run.sh optimize.py -> logs/ga_distance_run5_2026-12-03.log, then
+  utils/plot_ga_distance.py -> logs/plot_ga_distance_run5_2026-12-03.log
+RESULTS:     see Entry 69
+STATUS:      done (7751 s + plots, exit 0)
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 69 (run 5 result and convergence)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+is it done?
+also want to see if it converging with the new setup
+
+DECISIONS:   Analysis only.
+ACTIONS / FILES:   none.
+RESULTS (run 5, trapped air in both stages, ±25 mm; fine fill s seed -> best, trapped air all 0 %; run 4 best for ref):
+   1G1V 257.88 -> 211.38 (gate (65.1,166.2), vent (342.9,0) = identical to run 3 best; run 4 132.35 with 16.8 % cut off)
+   2G2V  72.58 ->  68.03  (run 4 66.61)   dry 1.2 %
+   3G3V  54.45 ->  52.69  (run 4 45.28)   dry 2.2 %
+   4G4V  41.44 ->  34.69  (run 4 27.51)   dry 17.0 % (vents at (127.6,93.8),(330.9,90.3) inside the part)
+   5G5V  29.12 ->  26.07  (run 4 24.75)   dry 33.3 % (vent (146.4,77.6) inside)   OVERALL BEST 5G5V
+   Coarse/fine agreement on trapped air: fine trapped-free 32/33, 32/32, 32/32, 33/33, 32/32 of re-checked.
+   NOT CONVERGED: (1) box edge: 1G1V gate y 166.2 (box 165.6-215.6), 4G4V gate3 x 37.0 (box 0-37.2),
+   5G5V gate1 x 299.8 (box 299.1-342.9) and gate4 x 175.5 (box 174.6-224.6) within 2 mm of the ±25 mm edge;
+   (2) best coarse fill still dropping at generations 8-10 in 2G2V (71.2 -> 67.8), 4G4V, 5G5V.
+   3G3V: no pinning but gain small, curve flat then late drop. Selection ignores dry spot -> interior vents in 4G/5G.
+STATUS:      done; next step (recentre box / longer GA / box test with rank_key) awaiting team decision.

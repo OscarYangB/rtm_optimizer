@@ -1,4 +1,5 @@
 """Gate/vent optimisation: distance-seeded (Jiang et al. 2002) narrow GA on the FAN model (Okabe et al. 2017).
+Run 5 (Entry 68): both stages see trapped air (pore volume cut off from every vent before it fills).
 
     ./run.sh optimize.py            # full run -> outputs/ga_distance/
     ./run.sh optimize.py --smoke    # quick logic check: coarse mesh, tiny GA -> outputs/ga_distance_smoke/
@@ -8,21 +9,23 @@ converged poorly. Here every case starts from a layout that is already good by g
 
 Stage 1  seed, no flow simulation (rtm/distance.py, ~50 ms per layout). For every number of
          gates and vents (1-5 x 1-5) a GA over the gate positions minimises
-         PI = d_fill/d_max (distance to the last point to fill; Entry 58 replaced the paper's
-         d_vent/d_max + 1000 A_v/A, which assumed trapped air that our FAN model does not have);
+         PI = d_fill/d_max + 1000 A_v/A (d_fill = distance to the last point to fill, A_v = area
+         cut off from every vent = trapped air; see rtm/distance.py for runs 3-5);
          the vents follow from the gates by the paper's rule (one vent at the farthest point of
-         each cut-off region, latest-filled regions first).
+         each cut-off region, largest regions first).
 Stage 1b every seed is simulated once with FAN (one parallel wave) -> seeds.csv.
 Stage 2  narrow FAN GA, for 1 gate + 1 vent ... 5 gates + 5 vents (rtm/objective.py): the team's
-         4-objective GA (fill time, dry spot, weld line, wasted resin; pygad NSGA-II sort), but
+         4-objective GA (fill time, dry spot, weld line, wasted resin) + trapped air (Entry 68)
+         = 5 objectives, pygad NSGA-II sort, but
          every port coordinate may move only +-SEARCH_BOX around the seed, and the first
          population is the seed plus random layouts in that box. The GA runs on the COARSE mesh
          (8 / 1.6 mm, ~10x faster) only to rank layouts (Entry 46, team decision).
-Stage 2b the TOP_FINE best layouts of the coarse GA (by coarse fill time) are re-simulated on the
+Stage 2b the TOP_FINE best layouts of the coarse GA (by rank_key: no trapped air first, then coarse
+         fill time) are re-simulated on the
          production 4 / 0.8 mm mesh (one parallel wave). Only these fine-mesh numbers are reported;
          the coarse-vs-fine rank correlation of fill time is printed as a check of the ranking.
-The best layout of a case is its re-checked layout with the shortest fine-mesh fill time (all
-four objectives are reported). Material = Experiment 1 (K = diag(2e-9, 1e-9) m^2), baseline vacuum.
+The best layout of a case is the re-checked layout with no trapped air and the shortest fine-mesh
+fill time (rank_key, same priority as the stage 1 score; all five objectives are reported). Material = Experiment 1 (K = diag(2e-9, 1e-9) m^2), baseline vacuum.
 If outputs/ga_distance/seeds.csv exists, stages 1 and 1b are skipped and the seeds are read from it.
 (Previous wide-search version: legacy/optimize_wide.py.)
 """
@@ -49,7 +52,7 @@ POP, GENERATIONS = 32, 10             # stage 2: one population = one wave on 32
 COARSE = dict(h_far=0.008, h_port=0.0016)   # [m] stage 2 GA mesh (ranking only)
 TOP_FINE = 32                         # stage 2b: layouts re-simulated on the fine mesh
 PENALTY = 1e9                         # fitness of a layout that cannot be simulated
-NAMES = ("fill_time_s", "dry_spot_m2", "weld_line_m2", "wasted_resin_m2")
+NAMES = ("fill_time_s", "dry_spot_m2", "weld_line_m2", "wasted_resin_m2", "trapped_air_m2")   # = rtm.objective.NAMES
 CFG = RTMConfig()                     # Experiment 1 material, default 4 / 0.8 mm mesh
 R_PORT = CFG.gate_diameter / 2        # [m] 5 mm (placeholder port size)
 MIN_GAP = CFG.gate_diameter + 0.002   # [m] port centres closer than 12 mm -> holes touch
@@ -85,7 +88,7 @@ def seed_layout(n_gates, n_vents):
     def fitness(ga, solution, idx):
         gates = ports(solution, n_gates)[0]
         r = model.layout(gates, n_vents)
-        return -(r["PI"] + (10.0 if overlap(gates + r["vents"]) else 0.0))
+        return -(r["PI"] + (1e4 if overlap(gates + r["vents"]) else 0.0))   # > any trapped-air term
 
     ga = pygad.GA(num_generations=100, sol_per_pop=40, num_parents_mating=10,
                   num_genes=2 * n_gates, fitness_func=fitness,
@@ -129,19 +132,27 @@ def make_fitness(n_gates, mesh):
         from rtm.objective import objectives   # in the worker process (gmsh needs its main thread)
         gates, vents = ports(solution, n_gates)
         if overlap(gates + vents):
-            return (-PENALTY,) * 4
+            return (-PENALTY,) * len(NAMES)
         try:
             f = objectives(gates, vents, **mesh)
         except Exception as e:   # unmeshable layout
             print(f"layout {mm(gates)} / {mm(vents)} failed: {e}", flush=True)
-            return (-PENALTY,) * 4
-        return tuple(-x for x in f) if np.all(np.isfinite(f)) else (-PENALTY,) * 4
+            return (-PENALTY,) * len(NAMES)
+        return tuple(-x for x in f) if np.all(np.isfinite(f)) else (-PENALTY,) * len(NAMES)
     return fitness
 
 
+def rank_key(r):
+    """Stage 2 priority, same as the stage 1 score: no trapped air first, then the shortest fill."""
+    return (r["trapped_air_m2"] > 0, r["fill_time_s"])
+
+
 def best_fill(fitness):
-    """Shortest fill time [s] in a population (fitness = minus the 4 objectives)."""
-    return float(-np.asarray(fitness)[:, 0].max())
+    """Shortest fill time [s] of the layouts without trapped air in a population (all layouts if
+    none is free of it); fitness = minus the objectives."""
+    F = -np.asarray(fitness)
+    free = F[:, 4] == 0
+    return float(F[free, 0].min() if free.any() else F[:, 0].min())
 
 
 def narrow_ga(seed, mesh, pop, generations, workers, box=SEARCH_BOX, rng_seed=None, include_seed=True):
@@ -266,6 +277,7 @@ if __name__ == "__main__":
             "FAN dry_spot [% pore]": pct(s["dry_spot_m2"], s["pore_volume_m2"]),
             "FAN weld_line [% pore]": pct(s["weld_line_m2"], s["pore_volume_m2"]),
             "FAN wasted_resin [% pore]": pct(s["wasted_resin_m2"], s["pore_volume_m2"]),
+            "FAN trapped_air [% pore]": pct(s["trapped_air_m2"], s["pore_volume_m2"]),
             "FAN completed": s["completed"]} for s in seeds])
         print(f"stage 1b (FAN on {len(seeds)} seeds) done, {time.perf_counter() - t_start:.0f} s -> "
               f"{out}/seeds.csv", flush=True)
@@ -276,15 +288,17 @@ if __name__ == "__main__":
         seed = next(s for s in seeds if s["n_gates"] == n and s["n_vents"] == n)
         print(f"stage 2: {n} gate(s), {n} vent(s), seed fill {seed['fill_time_s']:.1f} s (fine)", flush=True)
         rows, wall, _ = narrow_ga(seed, coarse, pop, gens, workers)
-        rows.sort(key=lambda r: r["fill_time_s"])
+        rows.sort(key=rank_key)
         tic = time.perf_counter()
         top = rows[:top_fine]
+        key = mm(seed["gates"]) + mm(seed["vents"])   # the seed is always re-checked: a coarse-mesh
+        top += [r for r in rows[top_fine:] if mm(r["gates"]) + mm(r["vents"]) == key]   # noise pocket must not drop it
         for r, f in zip(top, parallel(fan_eval, [(r["gates"], r["vents"], fine) for r in top], workers)):
             r["fine"] = f
         wall_fine = time.perf_counter() - tic
         top = [r for r in top if r["fine"]["completed"]]
         rho = rank_corr([r["fill_time_s"] for r in top], [r["fine"]["fill_time_s"] for r in top])
-        best = dict(min(top, key=lambda r: r["fine"]["fill_time_s"]))
+        best = dict(min(top, key=lambda r: rank_key(r["fine"])))
         best.update(best.pop("fine"))   # report the fine-mesh objectives
         case_dir = f"{out}/{n}G_{n}V"
         os.makedirs(f"{case_dir}/data", exist_ok=True)
@@ -311,11 +325,13 @@ if __name__ == "__main__":
         s, b, pore = r["seed"], r["best"], r["best"]["pore_volume_m2"]
         table.append({
             "case": r["case"], "seed PI [-]": round(s["PI"], 4), "seed fill_time [s]": round(s["fill_time_s"], 2),
+            "seed trapped_air [% pore]": pct(s["trapped_air_m2"], s["pore_volume_m2"]) if "trapped_air_m2" in s else "",
             "best fill_time [s]": round(b["fill_time_s"], 2),
             "best fill_time ideal vacuum [s]": round(b["fill_time_s"] * CFG.dp / CFG.dp_ideal, 2),
             "best dry_spot [% pore]": pct(b["dry_spot_m2"], pore),
             "best weld_line [% pore]": pct(b["weld_line_m2"], pore),
             "best wasted_resin [% pore]": pct(b["wasted_resin_m2"], pore),
+            "best trapped_air [% pore]": pct(b["trapped_air_m2"], pore),
             "best gates (x,y) [mm]": mm(b["gates"]), "best vents (x,y) [mm]": mm(b["vents"]),
             "coarse layouts evaluated [-]": r["n_evals"], "fine re-checks [-]": r["n_fine"],
             "coarse/fine fill-time rank correlation [-]": round(r["rho"], 3),

@@ -3,16 +3,17 @@
 Follows Okabe et al., Compos. Part A 92 (2017) 1-9, Sec. 2.2.
   INPUT : the port layout = the gate (inlet) and vent (outlet) positions. The NUMBER of gates
           and vents is the length of each list.
-  OUTPUT: the four objectives, all to be minimised:
+  OUTPUT: the five objectives, all to be minimised:
           fill time [s], dry spot, weld line, wasted resin  (volumes: pore m^2 per unit thickness)
+          + trapped air (Entry 68, not in Okabe): pore volume cut off from every vent before it fills
 
 The GA itself (encoding, Eq. 10 ranking, crossover, mutation, choosing the best layout) is
-written by the team. This module only turns ONE layout into the four numbers.
+written by the team. This module only turns ONE layout into the five numbers.
 
     from rtm.objective import objectives, simulate
     gates = [(0.0, 0.0)]                  # one gate in the bottom-left corner   (x, y) [m]
     vents = [(0.3429, 0.241), (0.3429, 0.0)]  # two vents
-    f = objectives(gates, vents)          # (fill_time_s, dry_spot_m2, weld_line_m2, wasted_resin_m2)
+    f = objectives(gates, vents)          # (fill_time_s, dry_spot_m2, weld_line_m2, wasted_resin_m2, trapped_air_m2)
     r = simulate(gates, vents, figures_dir="outputs/my_layout")   # full dict + pressure/isochrone figs
 
 Positions are port CENTRES in metres, 0 <= x <= L = 0.3429, 0 <= y <= W = 0.241. A centre on
@@ -29,6 +30,7 @@ import os
 import time
 import numpy as np
 import matplotlib.tri as mtri
+import ufl
 from dolfinx import fem
 
 from .config import RTMConfig
@@ -37,7 +39,38 @@ from .pressure import permeability
 from .fan import run_fan
 from . import plotting
 
-NAMES = ("fill_time_s", "dry_spot_m2", "weld_line_m2", "wasted_resin_m2")
+NAMES = ("fill_time_s", "dry_spot_m2", "weld_line_m2", "wasted_resin_m2", "trapped_air_m2")
+MIN_POCKET = 0.002   # a pocket below 0.2 % of the pore volume is mesh noise (same rule as rtm/distance.py)
+
+
+def trapped_air(V, t_fill, vent, Vp, levels=500):
+    """Pore volume [m^2] cut off from every vent before it fills (Entry 68).
+
+    FAN (A5) keeps every unfilled node at the vent pressure, so a region the front cuts off from the
+    vents still fills in the model. In the real part it holds the air left at that moment. Same idea
+    as the stage 1 distance score (rtm/distance.py, A_v): at each of `levels` fill-time levels the
+    unfilled nodes are split into connected groups (mesh edges); a group with no vent node is cut off
+    and its whole pore volume, at the moment it is first cut off, counts. Pockets < MIN_POCKET ignored."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    cells, n = V.dofmap.list, t_fill.size
+    e = np.vstack([cells[:, [0, 1]], cells[:, [1, 2]], cells[:, [2, 0]]])
+    A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)).tocsr()
+    A = A + A.T                                                   # node-to-node mesh edges
+    is_vent = np.zeros(n, bool); is_vent[vent] = True
+    cut = np.zeros(n, bool); total = 0.0
+    for T in np.quantile(t_fill[np.isfinite(t_fill)], np.linspace(0, 1, levels))[:-1]:   # inf = stalled
+        idx = np.flatnonzero((t_fill > T) & ~cut)                 # unfilled, not yet counted
+        if idx.size == 0:
+            break
+        _, lab = connected_components(A[idx][:, idx], directed=False)
+        for c in np.unique(lab):
+            m = idx[lab == c]
+            if not is_vent[m].any():
+                cut[m] = True                                     # counted once, at first cut-off
+                if Vp[m].sum() >= MIN_POCKET * Vp.sum():
+                    total += Vp[m].sum()
+    return total
 
 
 def simulate(gates=None, vents=None, figures_dir=None, **overrides) -> dict:
@@ -47,6 +80,7 @@ def simulate(gates=None, vents=None, figures_dir=None, **overrides) -> dict:
     dry_spot_m2        unfilled pore volume when resin first reaches a vent  (objective 2, Eq. 9)
     weld_line_m2       pore volume of nodes where fronts from different gates meet (objective 3)
     wasted_resin_m2    resin volume that flowed out of the vents           (objective 4)
+    trapped_air_m2     pore volume cut off from every vent before it fills (objective 5)
     pore_volume_m2     total pore volume, to normalise objectives 2-4
     completed          False if the front stalled before filling every node
     fill_time_ideal_s  fill time for perfect vacuum [s]
@@ -68,8 +102,10 @@ def simulate(gates=None, vents=None, figures_dir=None, **overrides) -> dict:
     snaps = cfg.pressure_snapshot_fractions if figures_dir else ()
     res = run_fan(V, permeability(cfg, msh, cell_tags), gate, vent, cfg, snaps, log=lambda *a: None)
     xy = V.tabulate_dof_coordinates()[:, :2]
+    Vp = cfg.phi * fem.assemble_vector(fem.form(ufl.TestFunction(V) * ufl.dx)).array   # node pore volume [m^2]
     out = dict(fill_time_s=res["t_total"], dry_spot_m2=res["dry_spot"],
                weld_line_m2=res["weld_line"], wasted_resin_m2=res["wasted_resin"],
+               trapped_air_m2=trapped_air(V, res["t_fill"], vent, Vp),
                pore_volume_m2=res["pore_volume"],
                completed=bool(np.isfinite(res["t_fill"]).all()),
                fill_time_ideal_s=res["t_total"] * cfg.dp / cfg.dp_ideal,
@@ -87,6 +123,6 @@ def simulate(gates=None, vents=None, figures_dir=None, **overrides) -> dict:
 
 
 def objectives(gates, vents, **overrides) -> tuple:
-    """The four objectives to MINIMISE, in the order of NAMES. All inf if the fill stalls."""
+    """The five objectives to MINIMISE, in the order of NAMES. All inf if the fill stalls."""
     r = simulate(gates, vents, **overrides)
-    return tuple(r[k] for k in NAMES) if r["completed"] else (np.inf,) * 4
+    return tuple(r[k] for k in NAMES) if r["completed"] else (np.inf,) * len(NAMES)

@@ -42,10 +42,11 @@ def seed_figures(gates, vents, fill_time, figures_dir):
 
 
 def objectives_figure(path, case, seed, best):
-    """Bar chart: the 4 objectives of the distance seed and of the GA-refined layout (one case)."""
+    """Bar chart: the 5 objectives of the distance seed and of the GA-refined layout (one case)."""
     keys = [("fill_time [s]", "fill time [s]"), ("dry_spot [% pore]", "dry spot [% pore vol.]"),
-            ("weld_line [% pore]", "weld line [% pore vol.]"), ("wasted_resin [% pore]", "wasted resin [% pore vol.]")]
-    fig, axs = plt.subplots(1, 4, figsize=(13, 3.8))
+            ("weld_line [% pore]", "weld line [% pore vol.]"), ("wasted_resin [% pore]", "wasted resin [% pore vol.]"),
+            ("trapped_air [% pore]", "trapped air [% pore vol.]")]
+    fig, axs = plt.subplots(1, 5, figsize=(16, 3.8))
     for ax, (k, lab) in zip(axs, keys):
         v = [float(seed["FAN " + k]), float(best["best " + k])]
         b = ax.bar(["distance seed", "GA-refined"], v, color=["0.6", "tab:red"])

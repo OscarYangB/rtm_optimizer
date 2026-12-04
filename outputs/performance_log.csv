@@ -133,3 +133,12 @@ timestamp,experiment,n_nodes [-],fan_steps [-],mesh_time [s],assembly_time [s],f
 2026-12-03T13:29:35,Experiment_1_P_2e-9_Symmetric,,,,,,,,776.51,,ga_distance_box_test_5G_5V_run2,,320
 2026-12-03T13:29:35,Experiment_1_P_2e-9_Symmetric,,,,,,,,730.784,,ga_distance_box_test_5G_5V_run3,,310
 2026-12-03T13:29:35,Experiment_1_P_2e-9_Symmetric,,,,,,,,1209.905,,ga_distance_box_test_5G_5V_fine,,30
+2026-12-03T22:36:06,Experiment_1_P_2e-9_Symmetric,,,,,,,,15.671,,ga_distance_smoke_1G_1V,,23
+2026-12-03T22:36:06,Experiment_1_P_2e-9_Symmetric,,,,,,,,22.705,,ga_distance_smoke_2G_2V,,23
+2026-12-03T22:39:42,Experiment_1_P_2e-9_Symmetric,,,,,,,,16.239,,ga_distance_smoke_1G_1V,,24
+2026-12-03T22:39:42,Experiment_1_P_2e-9_Symmetric,,,,,,,,21.044,,ga_distance_smoke_2G_2V,,23
+2026-12-04T00:48:15,Experiment_1_P_2e-9_Symmetric,,,,,,,,548.53,,ga_distance_1G_1V,,244
+2026-12-04T00:48:15,Experiment_1_P_2e-9_Symmetric,,,,,,,,790.239,,ga_distance_2G_2V,,353
+2026-12-04T00:48:15,Experiment_1_P_2e-9_Symmetric,,,,,,,,1067.846,,ga_distance_3G_3V,,352
+2026-12-04T00:48:15,Experiment_1_P_2e-9_Symmetric,,,,,,,,1736.0,,ga_distance_4G_4V,,346
+2026-12-04T00:48:15,Experiment_1_P_2e-9_Symmetric,,,,,,,,1994.785,,ga_distance_5G_5V,,347

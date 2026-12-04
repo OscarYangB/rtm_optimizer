@@ -1,23 +1,27 @@
-"""Mesh-distance gate/vent placement, after Jiang, Zhang & Wang, Compos. Part A 33 (2002) 471-481,
-with the score changed to match our FAN model (Entry 58).
+"""Mesh-distance gate/vent placement, after Jiang, Zhang & Wang, Compos. Part A 33 (2002) 471-481.
 
 Idea (paper Sec. 2): resin reaches the points closest to a gate first. With only the distance
 d_i from every node to its nearest gate, and no flow simulation, we can
   - find the vents (Sec. 2.2): fill the nodes in order of d. Whenever the unfilled region splits
     into separate groups, each group is reached last at its farthest node, where a vent goes;
-  - score a layout:   PI = d_fill / d_max
+  - score a layout:   PI = d_fill / d_max + W_TRAP * A_v / A
         d_fill  distance to the LAST point to fill (largest d_i); fill time ~ d_fill^2
         d_max   largest distance between two points of the part (normalises PI)
+        A_v     area of the cut-off groups left without a vent = trapped air; A = part area
 optimize.py minimises PI (milliseconds per layout) to find the seed layout for each number of
 gates and vents, and then runs the FAN GA only in a narrow box around that seed.
 
-Why not the paper's score (Eq. 1, PI = d_vent/d_max + 1000 A_v/A; kept in legacy/distance_paper_pi.py):
-it assumes air is trapped in every region cut off from the vents and penalises it heavily. Our
-FAN model has no air (A5: every unfilled node is at the vent pressure), so cut-off regions still
-fill, and its dry spot is only the volume still empty when resin first reaches a vent (Eq. 9).
-The paper's score put the 1G1V seed in a corner; the FAN optimum is a centre gate (137 s vs
-211 s, Entry 57). Here vents go to the latest-filled groups first, which is what keeps FAN's
-dry spot small; A_v (cut-off area left without a vent) is still reported, not penalised.
+History of the score:
+  run 3  paper's Eq. 1, PI = d_vent/d_max + 1000 A_v/A (legacy/distance_paper_pi.py);
+  run 4  (Entry 58) PI = d_fill/d_max only: the trapped-air term was dropped because the FAN GA
+         (stage 2) could not see trapped air (FAN A5 keeps every unfilled node at the vent pressure),
+         so the two stages disagreed. The centre gate then won, with 16.8 % of the pore volume
+         cut off from its vent (Entry 67);
+  run 5  (Entry 68) both stages see trapped air: stage 2 has a 5th objective (rtm/objective.py,
+         trapped_air) and this score has the term back, with the paper's weight W_TRAP = 1000:
+         any trapped group (>= 0.2 % of the area) costs more than the whole distance term, so the
+         seed avoids trapped air first and then minimises d_fill. Vents go to the LARGEST groups
+         first (paper's rule), which leaves the least area without a vent.
 
 Two adaptations to our part:
   1. The part is a convex rectangle, so the paper's mesh distance (shortest path inside the part)
@@ -31,6 +35,7 @@ Two adaptations to our part:
 import numpy as np
 
 MIN_GROUP = 0.002    # a group smaller than 0.2 % of the area is grid noise, not trapped air
+W_TRAP = 1000.0      # weight of the trapped-air term (paper's Eq. 1)
 
 
 class DistanceModel:
@@ -95,19 +100,18 @@ class DistanceModel:
         return sorted(groups, key=lambda g: -g[1])
 
     def layout(self, gates, n_vents):
-        """Vents for the given gates, and the score PI = d_fill / d_max.
+        """Vents for the given gates, and the score PI = d_fill / d_max + W_TRAP * A_v / A.
 
-        The n_vents groups that fill LAST get a vent at their farthest node (paper's rule, ordered
-        by fill distance instead of area); A_v = area of the groups left without a vent (reported
-        only). If there are more vents than groups, each extra vent goes to the node farthest
-        from every gate and every vent placed so far.
+        The n_vents LARGEST groups get a vent at their farthest node (paper's rule); A_v = area of
+        the groups left without a vent (trapped air). If there are more vents than groups, each
+        extra vent goes to the node farthest from every gate and every vent placed so far.
         Returns dict(vents=[(x, y)], PI, d_fill [m], d_vent [m], A_v [m^2], n_groups, d)."""
         d = self.fill_distance(gates)
-        groups = sorted(self.vent_groups(d), key=lambda g: -d[g[0]])   # latest-filled first
+        groups = self.vent_groups(d)                                    # largest area first
         nodes = [g[0] for g in groups[:n_vents]]
         A_v = sum(g[1] for g in groups[n_vents:])
         while len(nodes) < n_vents:
             far = np.min([d] + [self.dist(self.xy[k]) for k in nodes], axis=0)
             nodes.append(int(np.argmax(far)))
-        return dict(vents=[tuple(self.xy[k]) for k in nodes], PI=d.max() / self.d_max, d_fill=d.max(),
+        return dict(vents=[tuple(self.xy[k]) for k in nodes], PI=d.max() / self.d_max + W_TRAP * A_v / self.area.sum(), d_fill=d.max(),
                     d_vent=d[nodes].max(), A_v=A_v, n_groups=len(groups), d=d)

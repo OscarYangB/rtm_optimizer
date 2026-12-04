@@ -93,12 +93,13 @@ def fig_pressure(path, tri, snaps, t_fill, cfg):
 
 
 def objectives_text(o):
-    """The four optimisation objectives (Okabe 2017 Sec. 2.2) as a short multi-line label."""
+    """The optimisation objectives (Okabe 2017 Sec. 2.2 + trapped air) as a short multi-line label."""
     pv = o["pore_volume_m2"]
     return (f"fill time {o['fill_time_s']:.0f} s\n"
             + "\n".join(f"{k} {o[n]:.3g} m² ({100*o[n]/pv:.1f} % of pore vol.)"
                         for k, n in (("dry spot", "dry_spot_m2"), ("weld line", "weld_line_m2"),
-                                     ("wasted resin", "wasted_resin_m2"))))
+                                     ("wasted resin", "wasted_resin_m2"), ("trapped air", "trapped_air_m2"))
+                        if n in o))
 
 
 def fig_isochrones(path, tri, t_fill, t_total, t_ideal, cfg, weld_xy=None, objectives=None):
