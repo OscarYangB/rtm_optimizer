@@ -1,4 +1,4 @@
-"""Gmsh mesh of the rectangular preform with circular gate/vent cut-outs at cfg.gates / cfg.vents
+"""Gmsh mesh of the rectangular (or cfg.vertices polygon) preform with circular gate/vent cut-outs at cfg.gates / cfg.vents
 (a port centred on an edge is a semicircle, an interior one a through-hole).
 
 Facet tags: INLET = 1 (all gate arcs), OUTLET = 2 (all vent arcs), WALL = 3 (all other edges).
@@ -24,7 +24,12 @@ def build_mesh(cfg, comm=MPI.COMM_WORLD):
     gmsh.model.add("preform")
     if comm.rank == 0:
         occ = gmsh.model.occ
-        rect = occ.addRectangle(0, 0, 0, L, W)
+        if cfg.vertices:   # convex polygon outline (e.g. a triangle)
+            pts = [occ.addPoint(x, y, 0) for x, y in cfg.vertices]
+            rect = occ.addPlaneSurface([occ.addCurveLoop(
+                [occ.addLine(a, b) for a, b in zip(pts, pts[1:] + pts[:1])])])
+        else:
+            rect = occ.addRectangle(0, 0, 0, L, W)
         ports = [occ.addDisk(x, y, 0, rg, rg) for x, y in cfg.gates] + \
                 [occ.addDisk(x, y, 0, rv, rv) for x, y in cfg.vents]
         out, _ = occ.cut([(2, rect)], [(2, d) for d in ports])

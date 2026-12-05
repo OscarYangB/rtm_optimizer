@@ -3,7 +3,8 @@
 Idea: every mesh node i owns a small control volume (CV) of pore volume Vp_i = phi * |CV_i|
 (A7 porosity fix) and a fill fraction f_i in [0, 1]. Repeat until every CV is full:
 
-  1. Solve the Darcy pressure on the filled region (FEniCSx, `DarcySolver`, built once):
+  1. Solve the Darcy pressure on the filled region (FEniCSx; cfg.fan_solver = "fast": `DarcySolver`, built
+     once and refilled; "linearproblem": a new `LinearProblem` every step, see rtm/pressure.py):
         p = p_inlet at the gate;  p = p_vent at the vent and at every node not yet full (A5).
   2. Resin flowing into each CV (FEniCSx, assemble one form):
         Q_i = -int (K/mu) grad p . grad v_i dx      [m^2/s, per unit thickness]
@@ -28,7 +29,7 @@ import numpy as np
 import ufl
 from dolfinx import fem
 
-from .pressure import DarcySolver, _as_tensor
+from .pressure import DarcySolver, solve_linear_problem, _as_tensor
 
 
 def run_fan(V, K, gate, vent, cfg, snapshot_fracs=(), log=print):
@@ -37,7 +38,10 @@ def run_fan(V, K, gate, vent, cfg, snapshot_fracs=(), log=print):
     K = _as_tensor(msh, K)                                     # 2x2 UFL tensor [m^2]
     area = fem.assemble_vector(fem.form(v * ufl.dx)).array     # |CV_i| [m^2]
     Vp = cfg.phi * area                                        # pore volume [m^2]
-    darcy = DarcySolver(V, K, cfg.mu)                          # forms, matrix, LU set up once
+    if cfg.fan_solver == "fast":
+        solve = DarcySolver(V, K, cfg.mu).solve                # forms, matrix, LU set up once
+    else:
+        solve = lambda bcs: solve_linear_problem(V, K, cfg.mu, bcs)   # new LinearProblem every step
     p = fem.Function(V)
     q_form = fem.form(-ufl.inner(K / cfg.mu * ufl.grad(p), ufl.grad(v)) * ufl.dx)
 
@@ -59,7 +63,7 @@ def run_fan(V, K, gate, vent, cfg, snapshot_fracs=(), log=print):
     tic = time.time()
     while not filled.all():
         # 1. pressure on the filled region [Pa abs]
-        p.x.array[:] = darcy.solve([(gate, cfg.p_inlet),
+        p.x.array[:] = solve([(gate, cfg.p_inlet),
                                     (np.flatnonzero(is_vent | ~filled), cfg.p_vent)]).x.array
         if step == 0:
             p_first = p.x.array.copy()                         # for the Reynolds check

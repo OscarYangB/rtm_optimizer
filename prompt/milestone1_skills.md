@@ -70,8 +70,8 @@ The original skeleton is in `legacy/main_skeleton.py`. Its gaps (unit square, in
 | `rtm/fan.py` | FAN loop: per step, (1) `DarcySolver.solve` on the filled region, (2) CV inflow Q = one assembled form, (3) fill the next CV. ~60 lines. |
 | `rtm/plotting.py` | Figures 1–6. |
 | `rtm/objective.py` | Part II interface for the team's multi-objective GA (Okabe 2017 Sec. 2.2): `objectives(gates, vents, **overrides) -> (fill_time_s, dry_spot_m2, weld_line_m2, wasted_resin_m2)` (all minimised; all inf if the fill stalls); `gates` / `vents` = lists of (x, y) port centres [m], their lengths set the number of ports. `simulate(gates, vents, figures_dir=None, **overrides) -> dict` also returns the pore volume, run time, per-node fill times and weld flags, and writes pressure-stage and isochrone figures if `figures_dir` is given. |
-| `utils/plot_geometry.py` | Geometry sanity plot (not an experiment). |
-| `utils/mms.py` | MMS verification of the pressure solver: L2 / H1 convergence on 4 meshes for 3 cases → `outputs/mms/` (Entry 36). |
+| `milestone1/plot_geometry.py` | Geometry sanity plot (not an experiment). |
+| `milestone1/mms.py` | MMS verification of the pressure solver: L2 / H1 convergence on 4 meshes for 3 cases → `outputs/milestone1/mms/` (Entry 36). |
 | `legacy/` | Superseded code: original skeleton, the scipy FAN loop (`fan_scipy.py`), the PETSc-class version (`fan_petsc_class.py`, `pressure_petsc_class.py`). |
 
 ## Design decisions
@@ -110,11 +110,11 @@ We will validate the solver ourselves in two ways. **Do not carry out any valida
 1. **Flow-front timestamps vs ANSYS and vs the experiment video.** We will compare the time at which the simulated flow front reaches given positions with:
    - an ANSYS simulation of the same setup. We are writing our own solver because ANSYS runs too slowly for the later optimisation work. ANSYS is the reference, not the tool we will use going forward.
    - the flow front seen in our experiment video.
-2. **Method of Manufactured Solutions (MMS).** We will check that the FEA pressure solve is correct, and that it converges at the expected rate, using manufactured solutions. **Implemented at the team's request (Entry 36): `utils/mms.py`, run `./run.sh utils/mms.py` (~20 s).** It verifies `solve_pressure` (the same `DarcySolver` the FAN loop uses) on the real gmsh geometry with the real K (uniform anisotropic and two-region DG0) and real BC types (Dirichlet on port arcs, natural no-flux walls). p_e = p_vent + Δp/2·(1 + 0.6 cos(πx/L) cos(2πy/W) + 0.3 cos(3πx/L) cos(4πy/W)) has zero normal derivative on the walls and on y = W/2 (flux continuous across the K jump). Result on h_far = 16, 8, 4, 2 mm: L2 rate 1.91–2.06, H1 rate 0.98–1.00 (expected 2 and 1 for P1); at the production mesh (4 mm) the relative L2 error is ~5e-4. Outputs: `outputs/mms/mms_convergence.{csv,png}`.
+2. **Method of Manufactured Solutions (MMS).** We will check that the FEA pressure solve is correct, and that it converges at the expected rate, using manufactured solutions. **Implemented at the team's request (Entry 36): `milestone1/mms.py`, run `./run.sh milestone1/mms.py` (~20 s).** It verifies `solve_pressure` (the same `DarcySolver` the FAN loop uses) on the real gmsh geometry with the real K (uniform anisotropic and two-region DG0) and real BC types (Dirichlet on port arcs, natural no-flux walls). p_e = p_vent + Δp/2·(1 + 0.6 cos(πx/L) cos(2πy/W) + 0.3 cos(3πx/L) cos(4πy/W)) has zero normal derivative on the walls and on y = W/2 (flux continuous across the K jump). Result on h_far = 16, 8, 4, 2 mm: L2 rate 1.91–2.06, H1 rate 0.98–1.00 (expected 2 and 1 for P1); at the production mesh (4 mm) the relative L2 error is ~5e-4. Outputs: `outputs/milestone1/mms/mms_convergence.{csv,png}`.
 
 To support this without doing it yourself:
 - Use the same time convention for every output: t = 0 when resin enters at the gate, in seconds. Print the times on the figures.
-- Structure the pressure solve as a function that takes the domain or mesh, K, μ, an optional source term f and the Dirichlet/Neumann BC data. That lets us plug in a manufactured solution. (The MMS test itself was later requested and is `utils/mms.py`, Entry 36.)
+- Structure the pressure solve as a function that takes the domain or mesh, K, μ, an optional source term f and the Dirichlet/Neumann BC data. That lets us plug in a manufactured solution. (The MMS test itself was later requested and is `milestone1/mms.py`, Entry 36.)
 
 ## Milestone 1 deliverables (figures only)
 

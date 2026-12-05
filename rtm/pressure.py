@@ -9,12 +9,16 @@ Darcy velocity: u = -(K/mu) grad p   [m/s].  Note g = -u.n, i.e. g is the INFLOW
 `solve_pressure` is the stand-alone entry point for the team's MMS study: it takes the mesh,
 K, mu, an optional source f and Dirichlet/Neumann data, and returns p_h.  The FAN filling
 loop (fan.py) uses the same code, `DarcySolver`, set up once and re-solved at every step.
-(Previous version with a new LinearProblem per step: legacy/pressure_linearproblem.py.)
+Two ways to solve the FAN pressure step, chosen by cfg.fan_solver (README "FAN solver"):
+  "fast"           DarcySolver: forms, matrix and LU built once, refilled every step (Entry 32, ~2x faster).
+  "linearproblem"  solve_linear_problem: a new FEniCSx LinearProblem every step, nothing reused; only FEniCSx
+                   built-ins (the original version, legacy/pressure_linearproblem.py). Same results.
 """
 import numpy as np
 import ufl
 from dolfinx import fem, default_scalar_type
 from dolfinx.fem import petsc
+from dolfinx.fem.petsc import LinearProblem
 from petsc4py import PETSc
 
 from .geometry import TOP, BOTTOM
@@ -117,6 +121,16 @@ class DarcySolver:
         self.ksp.solve(self.b, p.x.petsc_vec)
         p.x.scatter_forward()
         return p
+
+
+def solve_linear_problem(V, K, mu, dirichlet, petsc_options=None) -> fem.Function:
+    """The FAN pressure step the plain FEniCSx way: weak form + Dirichlet BCs -> LinearProblem.solve().
+    dirichlet = list of (dofs, value [Pa]); no source, no-flux walls (the FAN case)."""
+    a, _, _ = darcy_bilinear_form(V, K, mu)
+    L = fem.Constant(V.mesh, default_scalar_type(0.0)) * ufl.TestFunction(V) * ufl.dx
+    bcs = [fem.dirichletbc(default_scalar_type(val), np.asarray(dofs, dtype=np.int32), V) for dofs, val in dirichlet]
+    return LinearProblem(a, L, bcs=bcs, petsc_options=petsc_options or {"ksp_type": "preonly", "pc_type": "lu"},
+                         petsc_options_prefix="darcy_lp_").solve()
 
 
 def solve_pressure(msh, K, mu, dirichlet, f=None, neumann=None, facet_tags=None,

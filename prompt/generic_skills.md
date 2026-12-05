@@ -57,25 +57,30 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
 
   ```
   outputs/
-    run_history.csv                  results/params + the 4 objectives, one row per run (all experiments)
-    placement_comparison.csv         the 4 objectives side by side, from the last multi-run invocation
-    performance_log.csv              run times, one row per run (all experiments)
-    geometry_check.png               utility output (utils/plot_geometry.py), not an experiment
-    ga_distance/                     optimize.py: seeds.csv (25 distance seeds + FAN check), results.csv (best per case)
-      seeds/<g>G_<v>V/figures/       utils/plot_ga_distance.py: isochrones.png, pressure_stages.png of each seed
-      <n>G_<n>V/{figures,data}/      best layout: isochrones.png, pressure_stages.png, seed_vs_best.png,
-                                     objectives_seed_vs_best.png; data/evaluations.csv (every layout tried)
-      box_test/                      utils/optimize_box_test.py (Entry 56): summary.csv; <n>G_<n>V/figures/{layouts,convergence}.png,
-                                     data/{evaluations,history}.csv; 1G_1V/{figures/grid_map.png,data/grid.csv}
-    Experiment_<#>_P_.../
-      Placement_<#>_G_..._V_.../     one folder per port layout, e.g. Placement_1_G_0-120.5_V_342.9-120.5
-        figures/  figN_<what>.png    PNG at 150 dpi or more; units on the axes; K, φ, μ, Δp in the caption
-        data/     *.csv, summary.json  SI units, t = 0 when resin enters at the gate
-      runs/<sub_run>/{figures,data}/ only for sweeps: one folder per sweep member
+    run_history.csv                  results/params + the objectives, one row per FAN run of main.py
+    performance_log.csv              run times, one row per run (all scripts; column fan_solver)
+    milestone1/
+      placement_comparison.csv       the objectives side by side, from the last multi-run invocation
+      geometry_check.png             milestone1/plot_geometry.py
+      mms/                           milestone1/mms.py
+      Experiment_<#>_P_.../
+        Placement_<#>_G_..._V_.../   one folder per port layout, e.g. Placement_1_G_0-120.5_V_342.9-120.5
+          figures/  figN_<what>.png  PNG at 150 dpi or more; units on the axes; K, phi, mu, dp in the caption
+          data/     *.csv, summary.json  SI units, t = 0 when resin enters at the gate
+        runs/<sub_run>/{figures,data}/ only for sweeps: one folder per sweep member
+    objective1_distance/             objective 1: distance method only (objective1/config.py)
+      results.csv, run.log, {boundary,free}/<shape>/<case>.png  objective1/distance_search.py: best gates/vents, one image per case
+      paper_check_model1/            objective1/paper_check_jiang2002.py: Jiang 2002 Model 1, Tables 1-5
+    objective2_two_stage/            objective 2 (objective2/config.py)
+      seeds.csv, seeds/<n>G_<n>V/figures/, stage1.log  objective2/optimize.py --stage 1: 5 distance seeds + FAN + flow figures
+      box_<25|50>mm/, stage2_box_<N>mm.log  objective2/optimize.py --stage 2 --box N: results.csv (best per case)
+      comparison.csv, comparison_objectives.png, comparison_layouts.png  seed vs the best of every finished box
+        <n>G_<n>V/{figures,data}/    best layout figures, objectives_seed_vs_best.png; data/evaluations.csv
   ```
 - All physical values and experiment settings live in **`prompt/experiment_configuration.md`**: a shared-parameter table, plus one row per experiment (name, K layout, K values with units, purpose). Milestone prompts point to it rather than repeating it. Update it, together with `main.py` / `rtm/config.py`, whenever an experiment is added or changed, and log the change.
 - Abandoned experiments: delete their output folders, do not archive them. Their parameters and results stay in `logs/session.log`, `run_history.csv` and `performance_log.csv`.
-- Put helper scripts that are not experiments (geometry checks, converters) in `utils/`. They write to `outputs/`, using paths resolved from the project root.
+- Scripts are grouped by project part (Entries 103, 105): `main.py` (demo / milestone 1) at the root; `milestone1/` = standalone solver checks (MMS, FAN-solver comparison, geometry plot); `objective1/` = distance-only search and the Jiang 2002 paper check; `objective2/` = the two-stage optimiser. There is no `utils/` folder.
+- Configuration: `rtm/config.py` is the generic config, whose defaults are the demo run (Experiment 1). Each objective folder has its own `config.py` with everything that objective changes (objective 1: isotropic K, shapes, cases; objective 2: material, GA and box settings). Every script writes to `outputs/`, using paths resolved from the project root.
 - Put prompts in `prompt/`, named `milestone<N>_skills.md`. This file is `prompt/generic_skills.md`.
 
 ## 4. Running
@@ -84,11 +89,12 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
   - `./run.sh` runs experiment 1.
   - `./run.sh --experiment 2` or `--experiment Experiment_2_P_2e-10_Symmetric` runs one experiment.
   - `./run.sh --all` runs every registered experiment.
-  - `./run.sh utils/<script>.py` runs a utility script instead of `main.py`, e.g. `./run.sh utils/mms.py` (MMS verification, writes `outputs/mms/`).
+  - `./run.sh <folder>/<script>.py` runs that script instead of `main.py`, e.g. `./run.sh milestone1/mms.py` (MMS verification, writes `outputs/milestone1/mms/`).
   - `--placement 2` (or the full placement name) picks the port layout, default 1; `--all-placements` runs every layout and writes `outputs/placement_comparison.csv`. E.g. `./run.sh --all --all-placements` (all 8 runs in parallel, a few minutes).
   - Docker runs with `--shm-size=4g`: MPI needs shared memory in every process; the 64 MB default killed parallel workers with SIGBUS (Entry 52).
-  - `./run.sh optimize.py` runs the distance-seeded genetic algorithm (Entry 40: Jiang et al. 2002 seed + narrow FAN GA, 1G1V ... 5G5V, writes `outputs/ga_distance/`; `--smoke` = quick logic check on a coarse mesh, delete its output after) (pygad, installed into the container at start). It evaluates each generation in parallel, one process per CPU core (32 on the team machine); threads do not work (gmsh needs the main thread).
-    The previous wide-search GA is `legacy/optimize_wide.py`.
+  - `./run.sh objective1/distance_search.py` runs objective 1 (distance method only, every gate combination, no flow simulation), writes `outputs/objective1_distance/results.csv` and one image per configuration `<shape>/<case>.png` (`--plot` = redraw only).
+  - `./run.sh objective2/optimize.py --stage 1` runs stage 1 (distance seeds) + 1b (FAN check), writes `outputs/objective2_two_stage/seeds.csv`; `--stage 2 --box 25` (or `--box 50`) runs the narrow FAN GA around those seeds, writes `outputs/objective2_two_stage/box_<N>mm/`; `--plot` only redraws the figures of a finished stage. `--smoke` = quick logic check on a coarse mesh, delete its `*_smoke` output after. pygad is installed into the container at start. Each generation is evaluated in parallel, one process per CPU core (32 on the team machine); threads do not work (gmsh needs the main thread). The previous wide-search GA is `legacy/optimize_wide.py`.
+  - `--fan-solver fast|linearproblem` (anywhere on the `./run.sh` line, default `fast`) picks the FAN pressure solve for that run: `fast` = `DarcySolver` (forms, matrix, LU reused), `linearproblem` = a new FEniCSx `LinearProblem` every step (plain FEniCSx, ~2.1x slower, identical results; `milestone1/check_fan_solvers.py`). In Python: `RTMConfig(fan_solver=...)`. Every performance-log row records it.
   - Runs execute in parallel, one process per run (`--workers`, default = number of CPU cores; `--workers 1` runs them one after another). The reference experiment runs first because experiments 3–4 overlay it. Run times in `performance_log.csv` are measured while other runs share the machine.
 - Regenerate outputs with the code; never edit figures or CSVs by hand.
 
@@ -96,7 +102,7 @@ Every milestone prompt in `prompt/` (for example `milestone1_skills.md`) builds 
 
 - Use SI units throughout. Comment every unit conversion (for example, "mm only for display").
 - Never invent [TBD] physical values. Make each one a named config parameter, label it PLACEHOLDER or HYPOTHETICAL on every figure, and list it as a needed input.
-- Do not load, overlay or fit experiment data, and do not run validation (ANSYS, video) unless a milestone prompt asks for it. The team owns that work. Exception: the team asked for the MMS verification of the pressure solver (Entry 36): `./run.sh utils/mms.py`.
+- Do not load, overlay or fit experiment data, and do not run validation (ANSYS, video) unless a milestone prompt asks for it. The team owns that work. Exception: the team asked for the MMS verification of the pressure solver (Entry 36): `./run.sh milestone1/mms.py`.
 - Before overwriting or deleting outputs, check what is there. Keep superseded code under `legacy/`.
 
 ## 6. Design principles (code)

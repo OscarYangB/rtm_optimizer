@@ -1,0 +1,3 @@
+
+stage 1 (distance seeds) done, 232 s
+stage 1b (FAN on 5 seeds) done, 1303 s -> outputs/objective2_two_stage/seeds.csv, outputs/objective2_two_stage/seeds/<n>G_<n>V/figures/

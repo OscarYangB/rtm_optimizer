@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import matplotlib.tri as mtri
 from matplotlib.colors import Normalize
 from matplotlib.lines import Line2D
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Polygon, Rectangle
 
 from .geometry import INLET, OUTLET, WALL, TAG_NAMES
 
@@ -25,7 +25,7 @@ def _ports(ax, cfg, legend=True):
             label=f"inlet (gate) x{len(g)}, p = 1 atm")
     ax.plot(v[:, 0], v[:, 1], "s", ms=9, mfc="tab:blue", mec="k", zorder=5, ls="none",
             label=f"outlet (vent) x{len(v)}, p = {cfg.p_vent/1e3:.2f} kPa abs")
-    ax.add_patch(Rectangle((0, 0), cfg.L * MM, cfg.W * MM, fill=False, ec="k", lw=1.2))
+    ax.add_patch(Polygon(np.array(cfg.outline) * MM, fill=False, ec="k", lw=1.2))
     if cfg.two_region:  # permeability interface + region labels
         ax.plot([0, cfg.L * MM], [cfg.W / 2 * MM] * 2, color="crimson", ls="--", lw=1.0, zorder=4)
         kw = dict(ha="right", fontsize=8.5, color="crimson", zorder=6,
@@ -74,7 +74,7 @@ def fig_pressure(path, tri, snaps, t_fill, cfg):
         p_kpa = s["p"] / 1e3  # Pa -> kPa
         wet = np.isfinite(t_fill) & (t_fill <= s["t"])
         mask = ~wet[tri.triangles].all(axis=1)  # hide cells with any unfilled node
-        ax.add_patch(Rectangle((0, 0), cfg.L * MM, cfg.W * MM, fc="0.9", ec="none"))
+        ax.add_patch(Polygon(np.array(cfg.outline) * MM, fc="0.9", ec="none"))
         tri_m = mtri.Triangulation(tri.x, tri.y, tri.triangles, mask=mask)
         cs = ax.tricontourf(tri_m, p_kpa, levels=np.linspace(norm.vmin, norm.vmax, 21),
                             cmap="plasma", norm=norm)
@@ -248,7 +248,7 @@ def fig_sweep_shapes(path, runs, cfg):
     for ax, r in zip(np.atleast_1d(axes), runs):
         cs = ax.tricontour(r["tri"], r["t_fill"] / r["t_total"], levels=np.arange(0.1, 1.0, 0.1),
                            cmap="viridis", norm=Normalize(0, 1), linewidths=1.2)
-        ax.add_patch(Rectangle((0, 0), cfg.L * MM, cfg.W * MM, fill=False, ec="k"))
+        ax.add_patch(Polygon(np.array(cfg.outline) * MM, fill=False, ec="k"))
         for (x, y) in cfg.gates: ax.plot(x * MM, y * MM, "o", mfc="tab:red", mec="k")
         for (x, y) in cfg.vents: ax.plot(x * MM, y * MM, "s", mfc="tab:blue", mec="k")
         ax.set_aspect("equal"); ax.set_xlabel("x [mm]")

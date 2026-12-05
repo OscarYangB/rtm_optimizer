@@ -4,12 +4,14 @@ Idea (paper Sec. 2): resin reaches the points closest to a gate first. With only
 d_i from every node to its nearest gate, and no flow simulation, we can
   - find the vents (Sec. 2.2): fill the nodes in order of d. Whenever the unfilled region splits
     into separate groups, each group is reached last at its farthest node, where a vent goes;
-  - score a layout:   PI = d_fill / d_max + W_TRAP * A_v / A
-        d_fill  distance to the LAST point to fill (largest d_i); fill time ~ d_fill^2
+  - score a layout (paper Eq. 1, exactly):   PI = d_vent / d_max + W_TRAP * A_v / A
+        d_vent  largest distance between a gate and a vent (the paper's "maximum of the
+                distances between any gate and vent")
         d_max   largest distance between two points of the part (normalises PI)
-        A_v     area of the cut-off groups left without a vent = trapped air; A = part area
-optimize.py minimises PI (milliseconds per layout) to find the seed layout for each number of
-gates and vents, and then runs the FAN GA only in a narrow box around that seed.
+        A_v     area of the regions in which vents should be placed but are not; A = part area
+        W_TRAP  = k = 1000 (paper)
+objective1/distance_search.py minimises PI over every gate combination (objective 1); objective2/optimize.py
+minimises it with a GA to seed the FAN GA, which then runs only in a narrow box around that seed (objective 2).
 
 History of the score:
   run 3  paper's Eq. 1, PI = d_vent/d_max + 1000 A_v/A (legacy/distance_paper_pi.py);
@@ -21,7 +23,14 @@ History of the score:
          trapped_air) and this score has the term back, with the paper's weight W_TRAP = 1000:
          any trapped group (>= 0.2 % of the area) costs more than the whole distance term, so the
          seed avoids trapped air first and then minimises d_fill. Vents go to the LARGEST groups
-         first (paper's rule), which leaves the least area without a vent.
+         first, which leaves the least area without a vent.
+  run 6  (Entry 85) back to the paper exactly: Eq. 1 with d_vent (not d_fill), and NO minimum group
+         size (MIN_GROUP = 0): the paper keeps every group created when the unfilled nodes split
+         (Sec. 2.2). The old 0.2 % filter (runs 3-5) was ours; on this 4 mm grid it removed no
+         false groups (same groups as a 2 mm grid), only real small pockets.
+Not specified by the paper, kept from run 5: with fewer vents than groups, the LARGEST groups get
+the vents (the paper's Eqs. 2-4 only show such designs, not a rule); with more vents than groups,
+each extra vent goes to the node farthest from every gate and vent.
 
 Two adaptations to our part:
   1. The part is a convex rectangle, so the paper's mesh distance (shortest path inside the part)
@@ -31,10 +40,12 @@ Two adaptations to our part:
      uniform anisotropic K the front from a point gate is an ellipse with axis ratio
      sqrt(Kx/Ky); stretching y by sqrt(Kx/Ky) turns it into a circle. So distances are measured
      in the stretched plane (x, y * sqrt(Kx/Ky)) [m].
+  3. (Entry 90) a convex polygon part (cfg.vertices, e.g. a triangle) uses the grid nodes inside it;
+     straight-line distance is still the mesh distance because the part is convex. Nodes on slanted edges are
+     moved onto the edge (Entry 108), otherwise the grid staircase creates false vent groups.
 """
 import numpy as np
 
-MIN_GROUP = 0.002    # a group smaller than 0.2 % of the area is grid noise, not trapped air
 W_TRAP = 1000.0      # weight of the trapped-air term (paper's Eq. 1)
 
 
@@ -44,20 +55,47 @@ class DistanceModel:
     def __init__(self, cfg, h=0.004):
         nx, ny = round(cfg.L / h) + 1, round(cfg.W / h) + 1
         x, y = np.linspace(0, cfg.L, nx), np.linspace(0, cfg.W, ny)
-        self.xy = np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2)   # [m]
+        xy = np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2)   # [m]
         self.shape = (nx, ny)
         self.stretch = np.sqrt(cfg.K_xx / cfg.K_yy)              # y scale (adaptation 2)
         wx = np.full(nx, x[1] - x[0]); wx[[0, -1]] /= 2          # trapezoid node areas
         wy = np.full(ny, y[1] - y[0]); wy[[0, -1]] /= 2
-        self.area = np.outer(wx, wy).ravel()                     # [m^2], sums to L*W
-        self.d_max = np.hypot(cfg.L, cfg.W * self.stretch)       # corner to corner [m]
-        # 8-neighbour graph of the grid
+        area = np.outer(wx, wy).ravel()                          # [m^2], sums to L*W
+        # adaptation 3 (Entry 90): a convex polygon part (cfg.vertices) keeps the grid nodes inside it;
+        # a node with a grid neighbour outside is a boundary node. The rectangle keeps every node.
+        V = np.array(cfg.outline); E = np.roll(V, -1, 0) - V
+        cross = E[:, 0] * (xy[:, None, 1] - V[:, 1]) - E[:, 1] * (xy[:, None, 0] - V[:, 0])
+        keep = (cross >= -1e-9).all(1)
         idx = np.arange(nx * ny).reshape(nx, ny)
-        self.nbrs = [[] for _ in range(nx * ny)]
+        out = ~keep.reshape(nx, ny); near_out = np.zeros_like(out)
+        near_out[1:] |= out[:-1]; near_out[:-1] |= out[1:]; near_out[:, 1:] |= out[:, :-1]; near_out[:, :-1] |= out[:, 1:]
+        on_edge = ((xy == 0) | (xy >= [cfg.L - 1e-9, cfg.W - 1e-9])).any(1) | near_out.ravel()
+        self.xy, self.area, self.on_edge = xy[keep], area[keep], on_edge[keep]   # boundary nodes
+        # Entry 108: on a slanted edge the kept nodes form a staircase; each stair tip is a small false distance
+        # peak and became a false vent group (hexagon, centre gate: 30 groups instead of 6). Move those boundary
+        # nodes onto the nearest edge, where a real mesh has them. No effect on the rectangle (no slanted edges).
+        for i in np.flatnonzero(self.on_edge & ~((self.xy <= 1e-9) | (self.xy >= [cfg.L - 1e-9, cfg.W - 1e-9])).any(1)):
+            q = [a + np.clip((self.xy[i] - a) @ e / (e @ e), 0, 1) * e for a, e in zip(V, E)]
+            self.xy[i] = min(q, key=lambda p: np.hypot(*(self.xy[i] - p)))
+        P = V * [1, self.stretch]                                # longest distance = between two corners
+        self.d_max = max(np.hypot(*(p - q)) for p in P for q in P)   # [m]
+        # 8-neighbour graph of the grid (nodes inside the part)
+        new = np.full(nx * ny, -1); new[keep] = np.arange(keep.sum())
+        self.nbrs = [[] for _ in range(keep.sum())]
         for a, b in ((idx[:-1], idx[1:]), (idx[:, :-1], idx[:, 1:]),
                      (idx[:-1, :-1], idx[1:, 1:]), (idx[1:, :-1], idx[:-1, 1:])):
-            for i, j in zip(a.ravel(), b.ravel()):
-                self.nbrs[i].append(j); self.nbrs[j].append(i)
+            for i, j in zip(new[a.ravel()], new[b.ravel()]):
+                if i >= 0 and j >= 0:
+                    self.nbrs[i].append(j); self.nbrs[j].append(i)
+        # Entry 109: group areas are counted in whole grid cells, as the paper counts areas on its FE mesh
+        # (elements). A pocket of 1-3 nodes at a corner holds no whole cell, so it has ~0 area, as in the paper.
+        c = np.stack([new[idx[:-1, :-1]], new[idx[1:, :-1]], new[idx[:-1, 1:]], new[idx[1:, 1:]]], -1).reshape(-1, 4)
+        self.cells = [tuple(q) for q in c[(c >= 0).all(1)]]         # cells with all 4 corners inside the part
+        self.cell_area = (x[1] - x[0]) * (y[1] - y[0])            # [m^2]
+        self.node_cells = [[] for _ in range(keep.sum())]
+        for q in self.cells:
+            for i in q:
+                self.node_cells[i].append(q)
 
     def dist(self, p):
         """Distance from every node to the point p = (x, y) [m], in the stretched plane."""
@@ -67,16 +105,22 @@ class DistanceModel:
         """d_i = distance to the nearest gate: the order in which resin reaches the nodes."""
         return np.min([self.dist(g) for g in gates], axis=0)
 
-    def vent_groups(self, d):
-        """Paper Sec. 2.2: the groups of unfilled nodes that get cut off as resin fills the nodes
-        in order of d. Returns [(farthest node, group area [m^2])], largest area first.
+    def vent_groups(self, d, allowed=None, events=None):
+        """Paper Sec. 2.2: the groups of unfilled nodes that get cut off as resin fills the nodes in order of d.
+        Returns [(vent node, weight [m^2])], largest weight first.
 
-        Done backwards (largest d first) with union-find: every local maximum of d starts a
-        group. Where two groups touch is where the forward fill splits them, so each group that
-        has not touched another one before is recorded with its area at that moment."""
+        Done backwards (largest d first) with union-find: every local maximum of d starts a group. Where groups
+        touch is where the forward fill splits a region. There the LARGEST group carries on (the paper keeps the
+        original region; ties: the one with the farther node) and the others end, each recorded with its area at
+        that moment. The group that lasts to the end gets the whole part. So the main region ranks first and a
+        pocket that splits off late cannot take its vent (Entry 110). Areas count whole grid cells, like the
+        paper's elements: a pocket of 1-3 nodes has ~0 area (Entry 109).
+        allowed (bool per node): a group's vent node is its farthest ALLOWED node; a group with no allowed node is
+        returned with node -1 (it cannot get a vent).
+        events (list, optional): filled with (node, roots it joins, their areas) for trapped_area()."""
         n = d.size
-        parent = np.arange(n); size = np.zeros(n); top = np.arange(n); leaf = np.zeros(n, bool)
-        seen = np.zeros(n, bool); a_min = MIN_GROUP * self.area.sum(); groups = []
+        kd = d if allowed is None else np.where(allowed, d, -np.inf)   # vent-node ranking
+        parent = np.arange(n); size = np.zeros(n); top = np.arange(n); seen = np.zeros(n, bool); groups = []
 
         def find(i):
             while parent[i] != i:
@@ -84,34 +128,50 @@ class DistanceModel:
             return i
 
         for i in np.argsort(-d, kind="stable"):
-            seen[i], size[i], leaf[i] = True, self.area[i], True
+            seen[i] = True
+            size[i] = self.cell_area * sum(all(seen[j] for j in q) for q in self.node_cells[i])   # cells i completes
             roots = list({find(j) for j in self.nbrs[i] if seen[j]})
-            noise = [r for r in roots if leaf[r] and size[r] < a_min]
-            real = [r for r in roots if r not in noise]
-            if len(real) >= 2:                                   # the fill splits here
-                groups += [(top[r], size[r]) for r in real if leaf[r]]
+            if events is not None:
+                events.append((i, roots, [size[r] for r in roots]))
+            if roots:
+                keep = max(roots, key=lambda r: (size[r], kd[top[r]]))  # the region that carries on
+                groups += [(top[r], size[r]) for r in roots if r != keep]   # the pockets that split off here
+                top[i] = top[keep] if kd[top[keep]] >= kd[i] else i
             for r in roots:                                      # merge everything into i
                 parent[r] = i; size[i] += size[r]
-                top[i] = top[r] if d[top[r]] > d[top[i]] else top[i]
-            leaf[i] = len(real) == 0 or (len(real) == 1 and leaf[real[0]])
         root = find(0)
-        if leaf[root]:                                           # never split: one group
-            groups.append((top[root], size[root]))
+        groups.append((top[root], size[root]))
+        groups = [(k if np.isfinite(kd[k]) else -1, a) for k, a in groups]
         return sorted(groups, key=lambda g: -g[1])
 
-    def layout(self, gates, n_vents):
-        """Vents for the given gates, and the score PI = d_fill / d_max + W_TRAP * A_v / A.
+    @staticmethod
+    def trapped_area(events, vents):
+        """A_v [m^2] for the given vent nodes, replaying the fill (Entry 110): when a region with a vent splits,
+        every piece without a vent is trapped air, with its area at that moment."""
+        has = np.zeros(len(events), bool); has[list(vents)] = True; A_v = 0.0
+        for i, roots, sizes in events:
+            h = has[i] or any(has[r] for r in roots)
+            if h:
+                A_v += sum(a for r, a in zip(roots, sizes) if not has[r])
+            has[i] = h
+        return A_v
 
-        The n_vents LARGEST groups get a vent at their farthest node (paper's rule); A_v = area of
-        the groups left without a vent (trapped air). If there are more vents than groups, each
-        extra vent goes to the node farthest from every gate and every vent placed so far.
+    def layout(self, gates, n_vents, edge_only=False):
+        """Vents for the given gates, and the score PI = d_vent / d_max + W_TRAP * A_v / A (paper Eq. 1).
+
+        The n_vents highest-ranked groups (vent_groups) get a vent at their farthest node. If there are more
+        vents than groups, each extra vent goes to the node farthest from every gate and every vent placed so
+        far. A_v = trapped air for these vents (trapped_area). edge_only: vents only on the part boundary
+        (farthest boundary node of each group; a group that does not touch the boundary cannot be vented).
         Returns dict(vents=[(x, y)], PI, d_fill [m], d_vent [m], A_v [m^2], n_groups, d)."""
         d = self.fill_distance(gates)
-        groups = self.vent_groups(d)                                    # largest area first
-        nodes = [g[0] for g in groups[:n_vents]]
-        A_v = sum(g[1] for g in groups[n_vents:])
+        allowed = self.on_edge if edge_only else None
+        events = []
+        groups = self.vent_groups(d, allowed, events)                   # highest rank first
+        nodes = [g[0] for g in groups if g[0] >= 0][:n_vents]
         while len(nodes) < n_vents:
             far = np.min([d] + [self.dist(self.xy[k]) for k in nodes], axis=0)
-            nodes.append(int(np.argmax(far)))
-        return dict(vents=[tuple(self.xy[k]) for k in nodes], PI=d.max() / self.d_max + W_TRAP * A_v / self.area.sum(), d_fill=d.max(),
+            nodes.append(int(np.argmax(far if allowed is None else np.where(allowed, far, -np.inf))))
+        A_v = self.trapped_area(events, nodes)
+        return dict(vents=[tuple(self.xy[k]) for k in nodes], PI=d[nodes].max() / self.d_max + W_TRAP * A_v / self.area.sum(), d_fill=d.max(),
                     d_vent=d[nodes].max(), A_v=A_v, n_groups=len(groups), d=d)
