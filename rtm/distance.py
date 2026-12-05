@@ -45,6 +45,7 @@ Two adaptations to our part:
      moved onto the edge (Entry 108), otherwise the grid staircase creates false vent groups.
 """
 import numpy as np
+from scipy.spatial import cKDTree
 
 W_TRAP = 1000.0      # weight of the trapped-air term (paper's Eq. 1)
 
@@ -58,9 +59,6 @@ class DistanceModel:
         xy = np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2)   # [m]
         self.shape = (nx, ny)
         self.stretch = np.sqrt(cfg.K_xx / cfg.K_yy)              # y scale (adaptation 2)
-        wx = np.full(nx, x[1] - x[0]); wx[[0, -1]] /= 2          # trapezoid node areas
-        wy = np.full(ny, y[1] - y[0]); wy[[0, -1]] /= 2
-        area = np.outer(wx, wy).ravel()                          # [m^2], sums to L*W
         # adaptation 3 (Entry 90): a convex polygon part (cfg.vertices) keeps the grid nodes inside it;
         # a node with a grid neighbour outside is a boundary node. The rectangle keeps every node.
         V = np.array(cfg.outline); E = np.roll(V, -1, 0) - V
@@ -70,7 +68,7 @@ class DistanceModel:
         out = ~keep.reshape(nx, ny); near_out = np.zeros_like(out)
         near_out[1:] |= out[:-1]; near_out[:-1] |= out[1:]; near_out[:, 1:] |= out[:, :-1]; near_out[:, :-1] |= out[:, 1:]
         on_edge = ((xy == 0) | (xy >= [cfg.L - 1e-9, cfg.W - 1e-9])).any(1) | near_out.ravel()
-        self.xy, self.area, self.on_edge = xy[keep], area[keep], on_edge[keep]   # boundary nodes
+        self.xy, self.on_edge = xy[keep], on_edge[keep]   # boundary nodes
         # Entry 108: on a slanted edge the kept nodes form a staircase; each stair tip is a small false distance
         # peak and became a false vent group (hexagon, centre gate: 30 groups instead of 6). Move those boundary
         # nodes onto the nearest edge, where a real mesh has them. No effect on the rectangle (no slanted edges).
@@ -87,15 +85,15 @@ class DistanceModel:
             for i, j in zip(new[a.ravel()], new[b.ravel()]):
                 if i >= 0 and j >= 0:
                     self.nbrs[i].append(j); self.nbrs[j].append(i)
-        # Entry 109: group areas are counted in whole grid cells, as the paper counts areas on its FE mesh
-        # (elements). A pocket of 1-3 nodes at a corner holds no whole cell, so it has ~0 area, as in the paper.
-        c = np.stack([new[idx[:-1, :-1]], new[idx[1:, :-1]], new[idx[:-1, 1:]], new[idx[1:, 1:]]], -1).reshape(-1, 4)
-        self.cells = [tuple(q) for q in c[(c >= 0).all(1)]]         # cells with all 4 corners inside the part
-        self.cell_area = (x[1] - x[0]) * (y[1] - y[0])            # [m^2]
-        self.node_cells = [[] for _ in range(keep.sum())]
-        for q in self.cells:
-            for i in q:
-                self.node_cells[i].append(q)
+        # Node areas (Entry 112): every point of the part belongs to its nearest node (8 x 8 samples per grid cell), so
+        # a group's area = sum of its node areas is the true area up to ~h/2 at its edge and converges as h -> 0.
+        # On the rectangle these are the trapezoid areas (h^2 inside, h^2/2 on edges, h^2/4 at corners). Even a
+        # one-node pocket counts. (Entry 109 counted whole cells only: a pocket smaller than one cell was free, so the
+        # 1G1V gate slid ~40 mm off the corner on the 4 mm grid and 22 mm on a 1 mm grid - a grid effect, Entry 111.)
+        n = [8 * (nx - 1), 8 * (ny - 1)]                         # 8 x 8 samples per grid cell
+        f = np.stack(np.meshgrid((np.arange(n[0]) + 0.5) * cfg.L / n[0], (np.arange(n[1]) + 0.5) * cfg.W / n[1]), -1).reshape(-1, 2)
+        f = f[((E[:, 0] * (f[:, None, 1] - V[:, 1]) - E[:, 1] * (f[:, None, 0] - V[:, 0])) >= 0).all(1)]   # inside the part
+        self.area = np.bincount(cKDTree(self.xy).query(f)[1], minlength=len(self.xy)) * cfg.L * cfg.W / (n[0] * n[1])   # [m^2]
 
     def dist(self, p):
         """Distance from every node to the point p = (x, y) [m], in the stretched plane."""
@@ -113,8 +111,8 @@ class DistanceModel:
         touch is where the forward fill splits a region. There the LARGEST group carries on (the paper keeps the
         original region; ties: the one with the farther node) and the others end, each recorded with its area at
         that moment. The group that lasts to the end gets the whole part. So the main region ranks first and a
-        pocket that splits off late cannot take its vent (Entry 110). Areas count whole grid cells, like the
-        paper's elements: a pocket of 1-3 nodes has ~0 area (Entry 109).
+        pocket that splits off late cannot take its vent (Entry 110). Areas = sum of node areas (nearest-node
+        share of the part), so even a pocket of one node counts (Entry 112).
         allowed (bool per node): a group's vent node is its farthest ALLOWED node; a group with no allowed node is
         returned with node -1 (it cannot get a vent).
         events (list, optional): filled with (node, roots it joins, their areas) for trapped_area()."""
@@ -129,7 +127,7 @@ class DistanceModel:
 
         for i in np.argsort(-d, kind="stable"):
             seen[i] = True
-            size[i] = self.cell_area * sum(all(seen[j] for j in q) for q in self.node_cells[i])   # cells i completes
+            size[i] = self.area[i]
             roots = list({find(j) for j in self.nbrs[i] if seen[j]})
             if events is not None:
                 events.append((i, roots, [size[r] for r in roots]))

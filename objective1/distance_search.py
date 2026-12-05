@@ -8,7 +8,7 @@ vents) case, EVERY combination of candidate gate positions is scored with
 rtm/distance.py: the vents follow from the gates (each group cut off during the fill gets a vent at its
 farthest node, largest groups first) and PI = d_vent/d_max + 1000 A_v/A (paper Eq. 1). The lowest PI wins;
 equal-PI layouts (symmetry) are counted, and the first in grid order is shown.
-Group areas count whole grid cells (paper: FE elements; rtm/distance.py, Entry 109).
+Group areas are true areas (nearest-node share of the part, so the answer does not depend on the grid; Entry 112).
 Writes outputs/objective1_distance/results.csv, run.log (the printed log) and one image per configuration,
 <placement>/<shape>/<case>.png.
 """

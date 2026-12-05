@@ -174,3 +174,5 @@ timestamp,experiment,n_nodes [-],fan_steps [-],mesh_time [s],assembly_time [s],f
 2026-12-05T06:32:48,Experiment_1_P_2e-9_Symmetric,,,,,,,,19.346,,objective2_smoke_box_25mm_1G_1V,,24,fast
 2026-12-05T06:32:48,Experiment_1_P_2e-9_Symmetric,,,,,,,,22.734,,objective2_smoke_box_25mm_2G_2V,,23,fast
 2026-12-05T06:53:20,Experiment_1_P_2e-9_Symmetric,,,,,,,,1303.789,,objective2_stage1_seeds,,5,fast
+2026-12-05T15:19:48,Experiment_1_P_2e-9_Symmetric,,,,,,,,33.774,,objective2_smoke_stage1_seeds,,2,fast
+2026-12-05T16:02:13,objective1 isotropic K=1e-10,,,,,,,,2411.56,,objective1_distance_search,,680127,

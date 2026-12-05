@@ -2232,3 +2232,69 @@ ACTIONS / FILES:   rtm/distance.py: vent_groups ranks groups by the "largest reg
              drawn automatically; isochrone step up to 3600 s; compare_boxes() -> comparison.csv,
              comparison_objectives.png, comparison_layouts.png after every stage-2 run and on --plot.
 STATUS:      objective 1 rerun 5 running; then paper check, objective 2 smoke, stage 1, stage 2 +-25 and +-50
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 111 (why objective 1 rectangle 1G1V is no longer corner-to-corner)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you read the project and the previous conversation history. Why the 1g1v optimal placement is not diagonal again. Suggesting there are something wrong again
+
+FINDINGS:    rerun 5 (Entry 110) rectangle 1G1V: boundary gate (36.7,0) PI 0.930, free gate (36.7,12.1) PI 0.912, vs corner 1.000.
+             Cause = the whole-cell area rule (Entry 109): A_v counts only grid cells fully inside a pocket. A gate offset a
+             from a corner leaves a real pocket in the near-side FAR corner of ~a^3/(6W) mm^2 (W = 241 mm), which is under
+             one 16 mm^2 cell up to a ~ 40-47 mm on the 4 mm grid -> A_v = 0 and only the d_vent gain is seen.
+             Edge scan (scratchpad edge_scan.py, edge_conv.py, current rtm/distance.py): best bottom-edge gate
+             x = 47 mm (4 mm grid), 33 mm (2 mm), 22 mm (1 mm) -> the optimum depends on the grid and moves to the corner
+             as h -> 0. With the continuum pocket area the score is ~0.99 at a few mm and > 1 beyond ~15 mm, i.e. diagonal.
+             The paper's own off-corner gate (Model 1, node 5, PI 0.946) is the same effect on its coarse mesh.
+             Conflict: exact areas give a grid-independent, diagonal 1G1V but bring back the hexagon tiny-pocket mismatch
+             (Entry 108); whole cells match the paper's hexagon but make 1G1V grid-dependent.
+ACTIONS:     analysis only, no code or output changes.
+STATUS:      waiting for user decision on the A_v area rule
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 112 (true pocket areas in the distance score; 1G1V back to corner-to-corner)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+do this Measure the true area, including partial cells (my recommendation). The answer no longer depends on the grid and the rectangle 1G1V goes back to the diagonal. The cost is that our hexagon scores won't match the paper's.
+
+DECISIONS:   First try: node area = quarter of each whole cell it is a corner of. Rectangle fixed, but the triangle 1G1V gate
+             still sat 12 mm off the 35 deg corner: the corner node is in no whole cell -> area 0 -> its pocket free.
+             Final: node area = the part of the shape nearest to that node (8 x 8 samples per grid cell, scipy cKDTree).
+             Rectangle: exactly the trapezoid areas (h^2, h^2/2, h^2/4); totals = true part areas for all 3 shapes.
+ACTIONS / FILES:   rtm/distance.py (node areas, vent_groups uses them, cell lists removed); doc lines in README.md,
+             objective1/distance_search.py, prompt/experiment_configuration.md.
+RESULTS:     edge scan, best bottom-edge 1G1V gate: 1 mm / 1 mm / 0 mm from the corner on 4 / 2 / 1 mm grids (was 47/33/22).
+             1-gate cases (scratchpad one_gate.py, objective 1 candidates): rectangle 1G1V boundary and free (0,0)->(342.9,241)
+             PI 1.000; triangle 1G1V corner->corner PI 1.000 (boundary (342.9,0)->(0,241), free (0,241)->(342.9,0));
+             1G2V/1G4V unchanged; hexagon 1G1V boundary (314.3,80.3)->(0,120.5) PI 0.924, free (36.7,96.4)->(342.9,120.5)
+             PI 0.896 (paper 0.788; Entry 110 0.786 relied on free sub-cell pockets).
+             Objective 2 --stage 1 --smoke passed (37 s), smoke output deleted.
+             NOT rerun: outputs/objective1_distance (results.csv, images) and paper_check_model1 still hold the Entry 110 rule.
+STATUS:      done; full objective 1 rerun (~50 min) pending user OK
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 113 (objective 1 rerun with true pocket areas)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+is the objective 1 result updated can you run the objective 1?
+
+ANSWER:      not updated yet (Entry 112 changed the score only).
+ACTIONS:     started ./run.sh objective1/distance_search.py then objective1/paper_check_jiang2002.py (background,
+             printed output in scratchpad obj1_run.txt; run log in outputs/objective1_distance/run.log).
+STATUS:      running (~50 min expected)
+[2026-12-05] Entry 113 update (user: "done?")
+RESULTS:     distance_search done, 680,127 layouts in 2412 s; outputs/objective1_distance/results.csv, run.log, images replaced.
+             Rectangle 1G1V corner->corner PI 1.000 (boundary and free); 2G1V near corners -> mid far edge 0.7057 (now = paper
+             Fig. 21c layout); 2G2V 0.500; 1G2V 0.7057; 1G4V boundary 0.7057, free centre gate + 4 corners 0.500.
+             Triangle 1G1V corner->corner 1.000. Hexagon 1G1V 0.924 (boundary) / 0.896 (free), paper 0.788.
+             Paper check: panels a-c done (a: corner->corner 1.000, paper 0.946), d-e still running.
+STATUS:      paper check running
+[2026-12-05] Entry 113 update (background run finished, exit 0, 42.6 min total)
+RESULTS:     paper check (outputs/objective1_distance/paper_check_model1/results.csv, layouts.png, ga_runs.csv):
+             a 1G1V optimum corner->corner 1.000 (paper 0.946); b 1G2V 0.6787 = paper layout (paper 0.677);
+             c 2G1V paper layout 0.6787, optimum 0.6602 (paper 0.668); d 2G2V optimum 0.500 = paper layout score (paper 0.526),
+             ties incl. gates mid short edges; e 1G + free vents centre -> 4 corners 0.500 (paper 0.503).
+             Every paper layout now scores within 0.06 of the paper (was a 1.0 vs optimum 0.78 interior gate before).
+             Note: paper_check_model1/run.log is still the 01:31 file (script does not rewrite it).
+STATUS:      done

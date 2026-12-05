@@ -60,10 +60,11 @@ positions and keeps the lowest PI, so the answer is the exact optimum of the met
   - *free*: gates and vents anywhere, with candidate gates on a 12 mm grid inside the part.
 - **Grids:** distances, regions and vents use a 4 mm grid.
 
-The paper measures region areas on its finite-element mesh, so a pocket too small to hold a whole element has
-no area. The code counts areas the same way, in whole 4 mm grid cells. A pocket smaller than one cell
-therefore costs nothing, and some answers use this. For example, the best rectangle 1G1V gate sits 36.7 mm from
-the corner rather than at it. The paper's own Model 1 answer does the same (gate node 5, PI 0.946).
+Region areas are the true areas: every point of the part belongs to its nearest grid node, so even a pocket of
+one node counts, and the answer does not depend on the grid (rectangle and triangle 1G1V: corner to opposite
+corner, PI 1.000). The paper measures areas on its coarse finite-element mesh, where a pocket smaller than an
+element has no area. That is why its Model 1 1G1V gate sits slightly off the corner (gate node 5, PI 0.946) and why
+our hexagon scores are higher than the paper's (Entries 111-112).
 
 [objective1/paper_check_jiang2002.py](objective1/paper_check_jiang2002.py) reproduces the paper's Model 1
 (Tables 1–5) as a check of the method.
