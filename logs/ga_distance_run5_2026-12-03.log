@@ -1,0 +1,74 @@
+
+[notice] A new release of pip is available: 26.1.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+stage 1 (distance seeds) done, 267 s
+stage 1b (FAN on 25 seeds) done, 1009 s -> outputs/ga_distance/seeds.csv
+stage 2: 1 gate(s), 1 vent(s), seed fill 257.9 s (fine)
+  1G1V generation 1/10, 34 s, best coarse fill 217.2 s
+  1G1V generation 2/10, 48 s, best coarse fill 217.2 s
+  1G1V generation 3/10, 60 s, best coarse fill 217.0 s
+  1G1V generation 4/10, 73 s, best coarse fill 215.1 s
+  1G1V generation 5/10, 85 s, best coarse fill 215.1 s
+  1G1V generation 6/10, 97 s, best coarse fill 215.1 s
+  1G1V generation 7/10, 110 s, best coarse fill 210.9 s
+  1G1V generation 8/10, 124 s, best coarse fill 212.3 s
+  1G1V generation 9/10, 137 s, best coarse fill 212.3 s
+  1G1V generation 10/10, 151 s, best coarse fill 211.9 s
+  best fill 211.4 s fine (seed 257.9 s); 211 coarse layouts in 151 s, 33 fine re-checks in 398 s; coarse/fine rank correlation 1.00
+stage 2: 2 gate(s), 2 vent(s), seed fill 72.6 s (fine)
+  2G2V generation 1/10, 60 s, best coarse fill 72.4 s
+  2G2V generation 2/10, 87 s, best coarse fill 72.4 s
+  2G2V generation 3/10, 115 s, best coarse fill 74.5 s
+  2G2V generation 4/10, 142 s, best coarse fill 73.2 s
+  2G2V generation 5/10, 171 s, best coarse fill 72.6 s
+  2G2V generation 6/10, 198 s, best coarse fill 72.3 s
+  2G2V generation 7/10, 226 s, best coarse fill 71.2 s
+  2G2V generation 8/10, 253 s, best coarse fill 68.9 s
+  2G2V generation 9/10, 279 s, best coarse fill 67.9 s
+  2G2V generation 10/10, 307 s, best coarse fill 67.8 s
+  best fill 68.0 s fine (seed 72.6 s); 321 coarse layouts in 307 s, 32 fine re-checks in 483 s; coarse/fine rank correlation 1.00
+stage 2: 3 gate(s), 3 vent(s), seed fill 54.5 s (fine)
+  3G3V generation 1/10, 79 s, best coarse fill 54.3 s
+  3G3V generation 2/10, 115 s, best coarse fill 54.3 s
+  3G3V generation 3/10, 150 s, best coarse fill 54.3 s
+  3G3V generation 4/10, 185 s, best coarse fill 54.3 s
+  3G3V generation 5/10, 222 s, best coarse fill 54.3 s
+  3G3V generation 6/10, 258 s, best coarse fill 54.3 s
+  3G3V generation 7/10, 292 s, best coarse fill 52.5 s
+  3G3V generation 8/10, 327 s, best coarse fill 54.3 s
+  3G3V generation 9/10, 363 s, best coarse fill 53.8 s
+  3G3V generation 10/10, 398 s, best coarse fill 53.6 s
+  best fill 52.7 s fine (seed 54.5 s); 320 coarse layouts in 399 s, 32 fine re-checks in 669 s; coarse/fine rank correlation 1.00
+stage 2: 4 gate(s), 4 vent(s), seed fill 41.4 s (fine)
+  4G4V generation 1/10, 107 s, best coarse fill 41.3 s
+  4G4V generation 2/10, 159 s, best coarse fill 38.9 s
+  4G4V generation 3/10, 209 s, best coarse fill 39.1 s
+  4G4V generation 4/10, 259 s, best coarse fill 36.3 s
+  4G4V generation 5/10, 308 s, best coarse fill 35.5 s
+  4G4V generation 6/10, 358 s, best coarse fill 36.3 s
+  4G4V generation 7/10, 410 s, best coarse fill 35.5 s
+  4G4V generation 8/10, 460 s, best coarse fill 35.8 s
+  4G4V generation 9/10, 512 s, best coarse fill 34.6 s
+  4G4V generation 10/10, 562 s, best coarse fill 36.5 s
+  best fill 34.7 s fine (seed 41.4 s); 313 coarse layouts in 563 s, 33 fine re-checks in 1173 s; coarse/fine rank correlation 0.99
+stage 2: 5 gate(s), 5 vent(s), seed fill 29.1 s (fine)
+  5G5V generation 1/10, 148 s, best coarse fill 28.7 s
+  5G5V generation 2/10, 216 s, best coarse fill 28.7 s
+  5G5V generation 3/10, 287 s, best coarse fill 28.7 s
+  5G5V generation 4/10, 358 s, best coarse fill 28.7 s
+  5G5V generation 5/10, 425 s, best coarse fill 26.8 s
+  5G5V generation 6/10, 496 s, best coarse fill 27.6 s
+  5G5V generation 7/10, 567 s, best coarse fill 27.6 s
+  5G5V generation 8/10, 637 s, best coarse fill 26.6 s
+  5G5V generation 9/10, 710 s, best coarse fill 26.0 s
+  5G5V generation 10/10, 782 s, best coarse fill 26.7 s
+  best fill 26.1 s fine (seed 29.1 s); 315 coarse layouts in 783 s, 32 fine re-checks in 1212 s; coarse/fine rank correlation 1.00
+
+1G_1V: seed    257.9 s -> best    211.4 s  gates (65.1,166.2)  vents (342.9,0.0)
+2G_2V: seed     72.6 s -> best     68.0 s  gates (172.6,187.6) (168.6,53.0)  vents (342.9,112.5) (0.0,109.2)
+3G_3V: seed     54.5 s -> best     52.7 s  gates (180.9,209.7) (107.6,93.2) (306.8,20.7)  vents (342.9,152.6) (0.0,241.0) (20.2,0.0)
+4G_4V: seed     41.4 s -> best     34.7 s  gates (246.6,160.1) (245.0,22.9) (37.0,54.2) (113.7,218.5)  vents (342.9,241.0) (127.6,93.8) (330.9,90.3) (0.0,148.6)
+5G_5V: seed     29.1 s -> best     26.1 s  gates (299.8,179.5) (244.8,28.4) (55.7,175.3) (175.5,153.8) (38.1,20.5)  vents (137.9,241.0) (342.9,88.4) (146.4,77.6) (0.0,111.4) (0.0,228.2)
+
+OVERALL BEST: 5G_5V, fill 26.1 s (fine mesh), gates (299.8,179.5) (244.8,28.4) (55.7,175.3) (175.5,153.8) (38.1,20.5) mm, vents (137.9,241.0) (342.9,88.4) (146.4,77.6) (0.0,111.4) (0.0,228.2) mm -> outputs/ga_distance/results.csv
+Optimisation completed in 7751 s

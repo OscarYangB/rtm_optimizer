@@ -1,0 +1,46 @@
+
+[notice] A new release of pip is available: 26.1.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+4G_4V run 1/3 (±50 mm, seed not in generation 0)
+  4G4V generation 1/10, 120 s, best coarse fill nan s
+  4G4V generation 2/10, 174 s, best coarse fill 79.5 s
+  4G4V generation 3/10, 228 s, best coarse fill 46.6 s
+  4G4V generation 4/10, 281 s, best coarse fill 46.6 s
+  4G4V generation 5/10, 335 s, best coarse fill 46.6 s
+  4G4V generation 6/10, 390 s, best coarse fill 46.6 s
+  4G4V generation 7/10, 443 s, best coarse fill 54.3 s
+  4G4V generation 8/10, 495 s, best coarse fill 47.2 s
+  4G4V generation 9/10, 547 s, best coarse fill 47.9 s
+  4G4V generation 10/10, 599 s, best coarse fill 40.6 s
+4G_4V run 2/3 (±50 mm, seed not in generation 0)
+  4G4V generation 1/10, 111 s, best coarse fill 69.1 s
+  4G4V generation 2/10, 164 s, best coarse fill 54.2 s
+  4G4V generation 3/10, 216 s, best coarse fill 43.2 s
+  4G4V generation 4/10, 270 s, best coarse fill 44.2 s
+  4G4V generation 5/10, 323 s, best coarse fill 44.9 s
+  4G4V generation 6/10, 377 s, best coarse fill 42.6 s
+  4G4V generation 7/10, 436 s, best coarse fill 53.9 s
+  4G4V generation 8/10, 492 s, best coarse fill 48.9 s
+  4G4V generation 9/10, 545 s, best coarse fill 42.4 s
+  4G4V generation 10/10, 600 s, best coarse fill nan s
+4G_4V run 3/3 (±50 mm, seed not in generation 0)
+  4G4V generation 1/10, 110 s, best coarse fill nan s
+  4G4V generation 2/10, 164 s, best coarse fill nan s
+  4G4V generation 3/10, 224 s, best coarse fill 50.4 s
+  4G4V generation 4/10, 279 s, best coarse fill 50.4 s
+  4G4V generation 5/10, 335 s, best coarse fill 49.1 s
+  4G4V generation 6/10, 390 s, best coarse fill 50.4 s
+  4G4V generation 7/10, 447 s, best coarse fill 50.4 s
+  4G4V generation 8/10, 499 s, best coarse fill 50.4 s
+  4G4V generation 9/10, 555 s, best coarse fill 50.4 s
+  4G4V generation 10/10, 611 s, best coarse fill 41.3 s
+  4G_4V run 1: fill 40.73 s (+17.4 % vs ±25 mm best), ports 59 mm max / 27 mm mean from ±25 mm best
+  4G_4V run 2: fill 42.53 s (+22.6 % vs ±25 mm best), ports 32 mm max / 19 mm mean from ±25 mm best
+  4G_4V run 3: fill 41.42 s (+19.4 % vs ±25 mm best), ports 53 mm max / 30 mm mean from ±25 mm best
+
+4G_4V run 1:   40.73 s (+17.4 %), max port distance  58.8 mm, same layout: False
+4G_4V run 2:   42.53 s (+22.6 %), max port distance  32.3 mm, same layout: False
+4G_4V run 3:   41.42 s (+19.4 %), max port distance  53.3 mm, same layout: False
+-> outputs/ga_distance/box_test_50mm/summary.csv
+Box test completed in 2788 s
+exit 0

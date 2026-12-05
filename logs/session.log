@@ -1193,3 +1193,1108 @@ FIXES: rtm/plotting.py fig_isochrones labels in s when the interval < 60 s (were
 STATUS (Entries 40-53): done. Open for the team: (1) "best" = shortest fill time only; dry spot / wasted
   resin rise with vent count, choose a weighting or Pareto pick; (2) extra-vent rule for cases with more
   vents than trapped-air regions is weak; (3) ports are 10 mm PLACEHOLDER holes and may lie inside the part.
+
+==== Entry 54 (2026-12-02) ====
+PROMPT: "for the simulation is the top and buttom different in preameability"
+ACTION: Checked rtm/config.py and optimize.py. Answer: no. The ga_distance run uses RTMConfig() defaults,
+  i.e. uniform anisotropic K = diag(2e-9, 1e-9) m^2 over the whole part (K_top = K_bottom = None).
+  The two-region option (K_bottom for y < W/2, K_top for y > W/2) exists in config but was not used;
+  rtm/distance.py also assumes one uniform K (stretch y by sqrt(Kx/Ky)). No code changed.
+
+==== Entry 55 (2026-12-02) ====
+PROMPT: "what is my constraint that how much can I be away from the initialization"
+ACTION: Answered from optimize.py (no change): SEARCH_BOX = 0.025 m, each port's x and y independently
+  within +-25 mm of its distance seed (a 50 x 50 mm square, clipped to the part); max straight-line
+  move ~35 mm (corner). Then snap to edge if within 5 mm, reject layouts with port centres < 12 mm apart.
+  Hard box: pygad gene_space bounds, mutation samples inside it. Tunable via SEARCH_BOX.
+
+==== Entry 56 (2026-12-02) ====
+PROMPT: "So the main question we need to answer here is does this GA actual work. My Teammates are suggesting to make the GA search region bigger to 50mm and see if the result still converges to this current point. Can you look into and design an experiment and update the result?"
+ACTION: (in progress) Quick check of run 3: best ports moved up to 24.4 mm from the seed; 4 coordinates
+  (1G1V gate y, 3G3V x2, 5G5V x1) ended within 2 mm of the +-25 mm box edge -> the box may be binding.
+  Design (utils/optimize_box_test.py; experiment_configuration.md §4 "Search-box test"):
+  Test 1: +-50 mm box, 3 independent GA runs per case 1G1V..5G5V (rng 100k+n), seed NOT in
+    generation 0 (else elitism anchors every run to the seed); same pop 32 / 10 gens / coarse mesh;
+    top 10 coarse per run re-checked fine. "Same layout" = every port <= 10 mm from run 3 best and
+    fill time within 2 %. Convergence curve per run (best coarse fill per generation).
+  Test 2: 1G1V ground truth, gate on a 10 mm grid over the whole part, vent fixed (342.9, 0) mm,
+    coarse; optimum = fastest gate with dry spot <= 0.1 % pore (the smoke test showed a centre gate
+    fills fastest but traps air in 3 corners, so fill time alone would pick a wrong answer).
+  Code: optimize.narrow_ga gets box / rng_seed / include_seed / per-generation history (defaults
+    reproduce run 3); run.sh installs pygad for *optimize*.py. Smoke test passed after fixing a
+    grid.csv column bug and figure clipping; smoke output deleted.
+  Full run started: logs/box_test_run_2026-12-02.log (~3 h).
+
+==== Entry 57 (2026-12-02) ====
+PROMPT: "[image: 1G_1V layouts.png] wait this means the solution is not converging. it's just pushing it all the way to the max region. Can you look into that does not make sense"
+FINDING: Correct observation. 1G1V +-50 mm box for the gate = x 0-93.5, y 140.6-240.6 mm; the 3 runs end at
+  (91.7,144.6) (90.4,141.0) (89.4,143.5) mm = within ~4 mm of the box corner nearest the part centre.
+  Test 2 grid (vent fixed at (342.9,0)): fill time has ONE smooth basin with the minimum at the centre,
+  gate (170,130) mm: 136.9 s coarse / 137.4 s fine, dry spot 0.02 %. The GA does what a bounded
+  optimiser should: the optimum is outside the box, so it goes to the box point closest to it.
+  All 3 runs agree (178-180 s fine), so the GA is consistent; the box (the seed) is the problem.
+  Root cause: the seed (Jiang 2002) assumes air is trapped in every region cut off from the vents
+  (PI = 124.8 for the centre gate: 4 groups, 12.4 % A_v), but our FAN model (A5, rtm/fan.py) puts
+  p_vent at every unfilled node, so cut-off regions still fill; FAN dry spot = unfilled volume when
+  resin first reaches a vent (Eq. 9), ~0 for the centre gate. The seed is aimed at the wrong target.
+  Note: history.csv best-per-generation is not monotone (NSGA-II elitism keeps Pareto members, not
+  the min fill time); convergence.png plots the running minimum.
+
+==== Entry 58 (2026-12-02) ====
+PROMPT: "[pasted my Entry 57 explanation + 2 suggestions] Can you do this thanks. I want to identify and fix the problem before continuing"
+ACTION:
+  - Stopped the +-50 mm box test (old seeds) during 2G2V (exit 137). Kept its finished 1G1V output:
+    outputs/ga_distance/box_test/ -> box_test_50mm/.
+  - utils/optimize_box_test.py: --box <mm> (0 = whole part), --cases <n>; output box_test_<box>mm or
+    box_test_whole_part. 1G1V summary adds gate distance to the grid optimum.
+  - Check 1 (GA itself): ./run.sh utils/optimize_box_test.py --box 0 --cases 1 (1G1V, gate and vent
+    free over the whole part, 3 runs, seed not in generation 0) -> logs/box_test_whole_part_2026-12-02.log
+  - Fix 2 (seed): rtm/distance.py score PI = d_fill/d_max (distance to the last point to fill),
+    no trapped-air penalty; vents to the latest-filled cut-off groups first (was: largest area).
+    Paper version kept in legacy/distance_paper_pi.py. Check: centre gate (171.5,120.5) PI 0.500,
+    (170,130) 0.522, old 1G1V seed (43.5,190.6) 0.833 -> the new seed lands at the centre.
+    optimize.py docstring and experiment_configuration.md §4 updated.
+  RESULT check 1 (1G1V GA over the whole part, 3 runs, seed not in generation 0; box_test_whole_part):
+    run 1 135.26 s fine, gate (174.0,124.3) mm, 7 mm from the grid optimum (170,130) 137.37 s
+    run 2 136.67 s, gate (169.3,112.8), 17 mm;  run 3 146.22 s, gate (143.6,125.4), 27 mm, still
+    improving at generation 10. -> The GA works: from random starts it finds the true optimum basin;
+    10 generations x 32 is slightly short for a whole-part search. The old 1G1V result (211 s) was
+    limited by the seed's box, not by the GA.
+  Old outputs (paper PI seeds) moved: outputs/ga_distance -> outputs/ga_distance_paper_pi/ (run 3
+    results + box_test_50mm + box_test_whole_part), for comparison.
+  Run 4 started with the new seeds: ./run.sh optimize.py -> logs/ga_distance_run4_2026-12-02.log,
+    then utils/plot_ga_distance.py -> logs/plot_ga_distance_run4_2026-12-02.log (~2 h + plots).
+
+==== Entry 59 (2026-12-02) ====
+PROMPT: "so question are we still applying the 50mm constraint from initialization. I'm not sure what is the best way to approach it now"
+ANSWER: No. Run 4 (optimize.py) uses SEARCH_BOX = 0.025 (+-25 mm around the new seeds); +-50 mm was
+  only the box-test script. Recommended: keep +-25 for run 4, then check box-edge hits, then repeat
+  the +-50 mm test (3 runs, seed not in gen 0) on the new seeds; if they agree with +-25 and nothing
+  is pinned, the result is trustworthy; if pinned, recentre the box on the best and run again.
+
+==== Entry 60 (2026-12-02) ====
+PROMPT: "After this run complete can you run the whole scene to generate a the whole search and to double check?"
+ACTION: Queued after run 4 + plots (only if both exit 0): ./run.sh utils/optimize_box_test.py --box 0
+  -> outputs/ga_distance/box_test_whole_part/ (1G1V...5G5V, GA over the whole part, 3 runs each, seed
+  not in generation 0, same pop 32 / 10 generations; 1G1V grid ground truth) ->
+  logs/box_test_whole_part_run4_2026-12-02.log (~3 h). Labels in the script now say "±25 mm best"
+  (compares with the run 4 results) and the grid title uses the actual vent.
+
+==== Entry 61 (2026-12-02) ====
+PROMPT: "wait where is the new seedings and can you plot like what we do before"
+ACTION: seeds.csv not written yet (run 4 stage 1 done 22:51; stage 1b, fine FAN of the 25 seeds, running).
+  Queued utils/plot_ga_distance.py to start as soon as outputs/ga_distance/seeds.csv exists (seeds only,
+  since results.csv does not exist yet) -> outputs/ga_distance/seeds/<g>G_<v>V/figures/;
+  logs/plot_seeds_run4_2026-12-02.log. It shares the cores with stage 2 for ~20 min.
+  Run 4 stage 1b done (1008 s): new seeds.csv. 1G1V seed = centre gate (171.7,120.8) mm, 132.35 s fine
+  (old seed 257.88 s, old GA best 211.43 s). Diagonal new seeds vs old GA bests (fill s / dry spot %):
+  2G2V 66.61/2.98 vs 68.28/2.20; 3G3V 49.67/3.83 vs 51.74/12.76; 4G4V 27.95/6.01 vs 34.48/15.78;
+  5G5V 24.75/7.35 vs 26.47/30.53 -> the new seeds alone beat every old GA result on fill time.
+  Seed figures for the new seeds written (logs/plot_seeds_run4_2026-12-02.log, exit 0): 25 folders,
+  50 PNGs in outputs/ga_distance/seeds/<g>G_<v>V/figures/. Checked 1G1V (centre gate, elliptical
+  isochrones, 132 s) and 5G5V (25 s). Note: in 5G5V the vent at (0,241) is hidden under the figure's
+  objectives box (top-left corner); plotting issue only.
+  Run 4 stage 2: 1G1V GA best = seed (132.3 s), 199 coarse layouts, rank corr 0.99.
+  RUN 4 RESULT (new seeds, +-25 mm, 7614 s, exit 0), fine mesh, best fill s (seed) / dry spot %:
+    1G1V 132.35 (132.35) / 0.02     old 211.43
+    2G2V  66.61 ( 66.61) / 2.98     old  68.28
+    3G3V  45.28 ( 49.67) / 3.71     old  51.74
+    4G4V  27.51 ( 27.95) / 5.86     old  34.48
+    5G5V  24.75 ( 24.75) / 7.35     old  26.47 (dry 30.5)   OVERALL BEST 5G5V 24.75 s
+  Box-edge check: 0 best-port coordinates within 2 mm of the +-25 mm box edge in any case (run 3 had 4).
+  Plots (utils/plot_ga_distance.py) then whole-part check follow automatically.
+  WHOLE-PART CHECK RESULT (new seeds; box_test_whole_part; 10280 s, exit 0). GA over the whole part,
+  3 runs/case, pop 32 x 10 generations, seed not in gen 0; fine fill vs run 4 (+-25 mm) best,
+  gate-only distance to the +-25 best (vents ignored: in FAN they barely affect fill time):
+    1G1V 135.3 / 136.7 / 146.2 s vs 132.4 (+2..+10 %), gate 4 / 8 / 28 mm away -> CONFIRMS run 4
+         (1G1V grid with vent (0,0): best (180,130) 139.6 s fine; run 4 gate 12 mm away and faster)
+    2G2V 78.1 / 78.2 / 79.6 vs 66.6 (+17..+20 %), gates 14-112 mm mean
+    3G3V 59.3 / 63.1 / 59.8 vs 45.3 (+31..+39 %)
+    4G4V 44.5 / 41.9 / 40.7 vs 27.5 (+48..+62 %)
+    5G5V 44.0 / 34.9 / 28.4 vs 24.8 (+15..+78 %)
+  No whole-part run beat run 4 in any case. For 2G-5G the whole-part GA is NOT converged at this budget
+  (best coarse fill gen 0 -> gen 10: 5G5V run 3 38.4 -> 38.4, 4G4V run 1 45.3 -> 45.3) and its bests
+  have 18-96 % dry spot (vents next to gates). So it confirms 1G1V and shows seeding is essential,
+  but is only weak evidence for 2G-5G. Stronger check for 2G-5G: the +-50 mm test on the new seeds.
+
+--------------------------------------------------------------------------------
+[2026-12-03] SESSION f22b313c — Entry 62 (status check)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+is it done
+
+DECISIONS:   Status check only; no new runs started.
+ACTIONS / FILES:   none (this entry only).
+RESULTS:     All runs finished with exit 0: run 4 (7614 s), seed/best figures (plot_ga_distance), whole-part check on new seeds (10280 s). No optimisation container running.
+STATUS:      done; ±50 mm test on new seeds (2G–5G, ~3 h) offered, awaiting team decision.
+
+--------------------------------------------------------------------------------
+[2026-12-03] SESSION f22b313c — Entry 63 (±50 mm box test on new seeds)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Run the 50mm test for validation please
+
+DECISIONS:   Teammates' validation test on the Entry 58 seeds: box ±50 mm around each seed, seed NOT in generation 0, 3 repeats per case (rng 100·(k+1)+n), top 10 per run re-checked on the fine 4/0.8 mm mesh; 1G1V also gets the 10 mm grid ground truth. All cases 1G1V–5G5V (1G1V kept because it was the case pinned to the box edge before the fix). Pass = every port within 10 mm and fill within 2 % of run 4.
+ACTIONS / FILES:   ./run.sh utils/optimize_box_test.py --box 50 -> outputs/ga_distance/box_test_50mm/; log logs/box_test_50mm_run4_2026-12-03.log
+RESULTS:     (pending)
+STATUS:      running
+
+[2026-12-03] Entry 63 RESULTS (±50 mm box test, new seeds; 10510 s, exit 0; outputs/ga_distance/box_test_50mm/)
+  fine-mesh fill [s] (vs run 4 ±25 mm best), max port distance to run 4 best [mm], dry spot [% pore]
+  1G1V  133.10 (+0.6 %) 1.3 mm SAME | 133.42 (+0.8 %) 2.0 mm SAME | 135.61 (+2.5 %) 8.1 mm   dry 0.01–0.38 %
+        grid optimum (vent 0,0) 139.6 s; GA gates 10–14 mm from it and faster -> 1G1V converges to run 4 point.
+  2G2V  71.0 / 72.4 / 71.5 (+6.6–8.6 %), 27–42 mm, dry 15–24 % (run 4: 66.61 s, 2.98 %)
+  3G3V  49.5 / 48.3 / 48.3 (+6.5–9.2 %), 31–42 mm, dry 6–20 %  (run 4: 45.28 s, 3.71 %)
+  4G4V  31.5 / 32.0 / 32.8 (+14.5–19.3 %), 43–53 mm, dry 51–69 % (run 4: 27.51 s, 5.86 %)
+  5G5V  29.2 / 29.2 / 26.2 (+5.8–18.0 %), 47–53 mm, dry 46–78 % (run 4: 24.75 s, 7.35 %)
+  No ±50 run beat run 4 on fill time or dry spot. 3G–5G coarse best still changing at generation 10
+  (not converged with 32 × 10 from a random start); same pattern as the whole-part check (Entry 61).
+STATUS: done. Run 4 layouts stand; 1G1V validated; 2G–5G only "not beaten" (GA budget too small to re-find them).
+
+--------------------------------------------------------------------------------
+[2026-12-03] SESSION f22b313c — Entry 64 (where are the ±50 mm plots)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+where is the result plotted
+
+DECISIONS:   Question only; pointed to existing figures.
+ACTIONS / FILES:   none.
+RESULTS:     outputs/ga_distance/box_test_50mm/<n>G_<n>V/figures/{layouts,convergence}.png, 1G_1V/figures/grid_map.png
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 65 (explain the ±25 mm pipeline)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Now read this project and tell me the whole pipeline for a 25mm convergence. How did we generate the seedings and how does the seedings pass to and optimize further
+
+DECISIONS:   Explanation only, from optimize.py, rtm/distance.py, rtm/objective.py, seeds.csv, results.csv, Entries 54-64.
+ACTIONS / FILES:   none (this entry only).
+RESULTS:     Explained stage 1 (distance GA, PI = d_fill/d_max, vents from cut-off groups), 1b (fine FAN of 25 seeds),
+             stage 2 (seed + 31 random layouts in ±25 mm box, coarse NSGA-II 32x10), 2b (top 32 fine re-check).
+             Noted: only nGnV seeds enter stage 2; 1G1V, 2G2V and 5G5V best = seed unchanged.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 66 (why only 3G3V and 4G4V improved on the seed)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+why 3G3V and 4G4v have a different result than the seeding and the other three does not?
+
+DECISIONS:   Analysis only, from run 4 evaluations.csv, the GA log and rtm/distance.py (host numpy, no FAN runs).
+ACTIONS / FILES:   none.
+RESULTS:     Seed rank by coarse fill among all evaluated layouts: 1G1V 1st/199, 2G2V 1st/323, 5G5V 1st/311 (nothing in the
+             ±25 mm box beat it); 4G4V 2nd/320 (1 layout better, -1.6 %, found gen 7); 3G3V 60th/323 (59 better, -8.8 %).
+             GA bests have a WORSE distance score than the seeds (3G PI 0.3587 -> 0.3710; 4G 0.2564 -> 0.2612): PI is
+             minimax on distance, nearly flat with many ties, and FAN prefers a slightly different point.
+             3G best moved gates inward ~20 mm from the walls (y 17.5 -> 37.1, x 33.4 -> 54.5).
+             Side finding: NSGA-II elitism drops the min-fill layout (3G3V best coarse 45.2 at gen 7 -> 46.5 at gen 10;
+             4G4V 27.4 at gen 7 -> 27.8); results are recovered only because save_solutions keeps every evaluation.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 67 (where did the trapped-air term go; stage 1 vs stage 2 misalignment)
+--------------------------------------------------------------------------------
+USER PROMPTS (verbatim):
+[image: old 1G1V seed_vs_best.png] > Score: PI = d_fill / d_max where did the trapped area go
+Our first time doing it in the picture here. This term is included and the issue is not an issue/ But when now we are doing the new ones, The inlet are at the center and the Trapped area of air term is been eliminated. can you look at the result/ Is it because In our second stage of optimization something we didn't consider that cause the issue?
+Can you put out what is the conversation in entry 58
+Can you continue this. I still need this result
+The main thing I'm asking is there anything misaligned between stage 1(Initialization) and stage 2(Optimizing for the four objective) That cause this to be removed
+
+DECISIONS:   Measured trapped air directly from FAN node fill times (no code change in the project).
+ACTIONS / FILES:   scratch script (not in project): /tmp/claude-1000/.../scratchpad/trapped.py, run in dolfinx docker,
+             fine 4/0.8 mm mesh. For each layout: sweep 800 fill-time levels; any connected unfilled region with
+             no vent node = cut off (trapped air). Void estimate = cut-off volume * p_vent/p_inlet (Boyle).
+RESULTS (fill s / Eq.9 dry spot % / cut-off volume % pore / void estimate % pore):
+   run4 1G1V 132.4 / 0.02 / 16.82 / 1.88   (pockets 11.4 % to (343,0) and 5.4 % (0,241), cut off at ~96 s)
+   run4 2G2V  66.6 / 2.96 /  0.69 / 0.08
+   run4 3G3V  totals lost (output truncated); largest pockets 0.16 %, 0.13 %
+   run4 4G4V  27.5 / 5.91 /  9.02 / 1.01
+   run4 5G5V  24.7 / 7.36 /  1.27 / 0.14
+   run3 1G1V (old paper-PI) 211.4 / 0.00 / 0.11 / 0.01
+   Answer: yes, misaligned. Stage 2's four objectives (Okabe) cannot see trapped air, because FAN A5 sets every
+   unfilled node to p_vent, so cut-off regions keep filling; Eq. 9 dry spot only counts unfilled volume when resin
+   first reaches a vent. Old stage 1 penalised trapped air; stage 2 did not. Entry 58 aligned stage 1 to stage 2
+   (dropped the term) instead of adding trapped air to stage 2. The centre gate's 132 s comes with 16.8 % of
+   the pore volume cut off from the vent.
+STATUS:      done; proposed fix (5th objective = cut-off volume) awaiting team decision.
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 68 (trapped air in both stages; run 5)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Make stage 2 see trapped air, then let stage 1 match it again:
+
+Yes let's make Stage 1 have the trapped air objective and update my Stage 2 correspondingly. Please Keep rename the previous run result and do the new run
+
+DECISIONS:
+  - Stage 2: 5th objective trapped_air_m2 = pore volume of unfilled regions cut off from every vent before they
+    fill (FAN node fill times + mesh edges, scipy connected_components at 500 fill-time levels; pockets
+    < 0.2 % pore = noise, same rule as stage 1 MIN_GROUP). FAN physics (A5) unchanged.
+  - Stage 1: PI = d_fill/d_max + 1000 A_v/A (paper weight); vents to LARGEST cut-off groups first (paper rule).
+    Overlap penalty 10 -> 1e4 (must exceed the trapped-air term).
+  - Ranking (rank_key) in stage 2/2b = no trapped air first, then fill time (same priority as stage 1).
+    Seed always included in the fine re-check (smoke test: a 0.27 % coarse-mesh noise pocket dropped the
+    1G1V seed from the re-check; on the fine mesh it has 0 % trapped air).
+  - best_fill per generation = shortest fill among trapped-free layouts.
+ACTIONS / FILES:
+  outputs/ga_distance -> outputs/ga_distance_run4_no_trapped_air (run 4 kept)
+  rtm/objective.py (trapped_air, NAMES 5), rtm/distance.py (score + docstring history), optimize.py,
+  rtm/plotting.py (objectives label), utils/plot_ga_distance.py (5 bars), prompt/experiment_configuration.md §4.
+  Stage 1 check (host): centre gate + 1 vent A_v 15.8 % (FAN 16.8 %) -> PI 158.5; old seed (43.5,190.6) PI 0.833.
+  Smoke test passed (186 s), smoke output deleted. Not updated: utils/optimize_box_test.py best = fill only.
+  Run 5 started: ./run.sh optimize.py -> logs/ga_distance_run5_2026-12-03.log, then
+  utils/plot_ga_distance.py -> logs/plot_ga_distance_run5_2026-12-03.log
+RESULTS:     see Entry 69
+STATUS:      done (7751 s + plots, exit 0)
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 69 (run 5 result and convergence)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+is it done?
+also want to see if it converging with the new setup
+
+DECISIONS:   Analysis only.
+ACTIONS / FILES:   none.
+RESULTS (run 5, trapped air in both stages, ±25 mm; fine fill s seed -> best, trapped air all 0 %; run 4 best for ref):
+   1G1V 257.88 -> 211.38 (gate (65.1,166.2), vent (342.9,0) = identical to run 3 best; run 4 132.35 with 16.8 % cut off)
+   2G2V  72.58 ->  68.03  (run 4 66.61)   dry 1.2 %
+   3G3V  54.45 ->  52.69  (run 4 45.28)   dry 2.2 %
+   4G4V  41.44 ->  34.69  (run 4 27.51)   dry 17.0 % (vents at (127.6,93.8),(330.9,90.3) inside the part)
+   5G5V  29.12 ->  26.07  (run 4 24.75)   dry 33.3 % (vent (146.4,77.6) inside)   OVERALL BEST 5G5V
+   Coarse/fine agreement on trapped air: fine trapped-free 32/33, 32/32, 32/32, 33/33, 32/32 of re-checked.
+   NOT CONVERGED: (1) box edge: 1G1V gate y 166.2 (box 165.6-215.6), 4G4V gate3 x 37.0 (box 0-37.2),
+   5G5V gate1 x 299.8 (box 299.1-342.9) and gate4 x 175.5 (box 174.6-224.6) within 2 mm of the ±25 mm edge;
+   (2) best coarse fill still dropping at generations 8-10 in 2G2V (71.2 -> 67.8), 4G4V, 5G5V.
+   3G3V: no pinning but gain small, curve flat then late drop. Selection ignores dry spot -> interior vents in 4G/5G.
+STATUS:      done; next step (recentre box / longer GA / box test with rank_key) awaiting team decision.
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 70 (4G4V vent 3 study, finer isochrones; FAN stop condition)
+--------------------------------------------------------------------------------
+USER PROMPTS (verbatim):
+[image: run 5 4G4V isochrones.png + zoom of vent at (330.9,90.3)] Can you do the only case for 4g 4v with this configuration with finer time stamp we want to understand why the outlet of the outlet is at the blue
+also what is the step condition for the simulation. is it when the resin reach all the outlet?
+Can you do the only case for 4g 4v with this configuration with finer time stamp we want to understand why the outlet of the outlet is at the blue Continue this
+also what is the stop condition for the simulation. is it when the resin reach all the outlet?
+
+DECISIONS:   Fine mesh, 1 s isochrones + 0.5 s close-up; control case B = vent 3 moved onto the right edge.
+ACTIONS / FILES:   new utils/vent_study_4G4V.py -> outputs/ga_distance/4G_4V/vent_study/{A_GA_best,B_vent3_on_edge}/
+             {isochrones.png, pressure_stages.png, zoom_vent3.png, node_fill_time.csv}; run 474 s wall (first attempt interrupted, no output).
+RESULTS:     A (GA, vent3 330.9,90.3): fill 34.71 s, dry 16.89 %, trapped 0, wasted 3.38 %; vents reached 34.49/23.60/28.18/29.27 s
+             B (vent3 342.9,90.3):    fill 34.69 s, dry 16.94 %, trapped 0, wasted 3.06 %; vents reached 34.37/23.60/28.67/29.27 s
+             -> vent 3 position does not matter for any objective: it sits where the fronts of the two right gates meet
+             (weld line y ~ 93); fill time is set by the top-right corner (vent 1, 34.5 s). Flat direction, so the GA left
+             it where random mutation put it (seed vent (342.9,72.3), box x 317.9-342.9); no snapping beyond 5 mm.
+             FAN stop condition: loop runs until EVERY node is filled (rtm/fan.py `while not filled.all()`), not when
+             vents are reached. Vents stay open after resin arrives (p_vent, resin flows out = wasted resin); dry spot is
+             the unfilled volume at the FIRST vent arrival (here vent 2 at 23.6 s).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 71 (why 4G4V vent 3 is not on the edge)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[image: zoom of 4G4V vent 3 isochrones] Why at this vent it's like this not place the vent on the edge
+
+DECISIONS:   Analysis only, from run 5 4G_4V/data/evaluations.csv and Entry 70 study.
+RESULTS:     GA tried vent 3 on the edge in 114/313 layouts (35 trapped-free; best coarse 35.24 s, vent (342.9,81.2));
+             inside in 199 (65 trapped-free; best 34.58 s = the GA best, vent (330.9,90.3)). No evaluated layout had the
+             best's other 7 ports with vent 3 on the edge at y~90. Entry 70 case B (that layout, vent on edge) = 34.69 s fine,
+             tied with A -> x of vent 3 is a free direction; the GA never sampled the edge version (genes mutate one at a time,
+             10 generations). Isochrone shape: vent = vacuum sink, fronts bend toward it; weld line passes just above it; the
+             strip between vent and wall fills last by resin wrapping around the hole.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 72 (4G4V version of the box-test layouts figure)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[image: 3G_3V box_test_whole_part layouts.png] can you help me to generate the result for 4g4v that i can use
+DECISIONS:   The figure already exists (run 4, same test); no new run. Run 5 (trapped air) has no box test yet.
+RESULTS:     outputs/ga_distance_run4_no_trapped_air/box_test_whole_part/4G_4V/figures/layouts.png (+ convergence.png);
+             ±50 mm version: .../box_test_50mm/4G_4V/figures/layouts.png. 4G4V: seed 27.9 s, ±25 best 27.5 s,
+             whole-part runs 44.5 / 41.9 / 40.7 s.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-03] Entry 73 (whole-part box test 4G4V with trapped air)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+outputs/ga_distance_run4_no_trapped_air/box_test_whole_part/4G_4V/figures/layouts.png
+
+Can you generate me the same result with trapped air
+
+DECISIONS:   Same test as run 4 (whole part, 3 runs, seed not in gen 0, pop 32 x 10, top 10/run fine) against run 5.
+ACTIONS / FILES:   utils/optimize_box_test.py: rank_key (no trapped air first, then fill) for re-check choice, run best,
+             reference coarse value and 1G1V grid optimum; --case N (single case; Test 2 only if case 1);
+             trapped air in legend + summary.csv. optimize.load_seeds reads seed trapped air if present.
+             Smoke test passed (deleted). Run: ./run.sh utils/optimize_box_test.py --box 0 --case 4
+             -> outputs/ga_distance/box_test_whole_part/4G_4V/; log logs/box_test_whole_part_4G4V_run5_2026-12-03.log
+RESULTS (2529 s, exit 0; fine fill / trapped / dry spot):
+   seed 41.4 s 0 %; ±25 mm best (run 5) 34.7 s 0 %, dry 17 %
+   whole-part run 1 120.05 s 0 % dry 59 %; run 2 122.34 s 0 % dry 85 %; run 3 57.05 s 0 % dry 97 %  (+65 .. +253 %)
+   Fast whole-part layouts (37.9-47.6 s fine) all trap 1.5-24 % air; only 6 / 2 / 2 of each run's top-10 re-checks
+   were trapped-free (coarse and fine agree on trapped air). -> Without the seed, 32 x 10 almost never finds a
+   trapped-free layout; the seeded ±25 mm result is far better. Supports seeding; not a proof of optimality.
+   BUG (display only): best_fill fell back to trapped layouts when a generation had none trapped-free, so
+   history.csv / convergence.png of this test mix trapped layouts (e.g. run 1 gen 3 37.77 s is a 9 % trapped
+   layout). Fixed for future runs: best_fill -> nan if none trapped-free; fig uses np.fmin.accumulate.
+   The existing convergence.png of this test should not be used. layouts.png and summary.csv are correct.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 74 (±50 mm box test 4G4V with trapped air)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you do a 50 mm test
+
+DECISIONS:   4G4V only (the case under discussion), same settings as Entry 73 but box ±50 mm around the run 5 seed,
+             seed not in generation 0, 3 runs, top 10/run fine; trapped-free ranking; fixed convergence curve.
+ACTIONS / FILES:   ./run.sh utils/optimize_box_test.py --box 50 --case 4 -> outputs/ga_distance/box_test_50mm/4G_4V/;
+             log logs/box_test_50mm_4G4V_run5_2026-12-04.log
+RESULTS (2788 s, exit 0; fine fill / trapped / dry / max port dist to ±25 best):
+   seed 41.4 s 0 %; ±25 mm best 34.7 s 0 % dry 17 %
+   run 1 40.73 s (+17.4 %) 0 % dry 47 % 59 mm; run 2 42.53 s (+22.6 %) 0 % dry 27 % 32 mm;
+   run 3 41.42 s (+19.4 %) 0 % dry 26 % 53 mm. All re-checked bests trapped-free.
+   Convergence (fixed curve): no trapped-free layout in any generation 0 (random start); first found at gen 1-3;
+   runs 1 and 3 still dropping at gen 10 (46.6 -> 40.6, 49.1 -> 41.3) -> NOT converged at 32 x 10.
+   Gates of the runs cluster near the ±25 best gates (several inside the ±25 boxes); vents differ.
+   -> Not beaten; consistent with the ±25 best, but the GA budget is too small to re-find it from random starts.
+STATUS:      done
+
+[2026-12-04] PROMPT: "Can you check for the all the 6 result what is the improvement in performance?" (with 4G_4V best-layouts plot image)
+ACTIONS: Read outputs/ga_distance/results.csv, box_test_50mm/summary.csv, box_test_whole_part/summary.csv (4G_4V). Computed fill-time change of the 6 box-test runs vs distance seed (41.44 s) and vs ±25 mm best (34.69 s).
+RESULT: ±25 best -16.3% vs seed. ±50 runs: 40.73/42.53/41.42 s (+1.7/-2.6/0.0% vs seed). Whole-part runs: 120.05/122.34/57.05 s (-190/-195/-38% vs seed). Whole-part coarse fill 37.77/42.31/38.06 s vs fine 120/122/57 s -> coarse/fine mismatch flagged.
+FILES CHANGED: none (log only). STATUS: answered.
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (box-test runs vs ±25 mm best, 4G_4V)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you generate and compare with 25mm one and tell me why this performance would be worse than the 25mm one?
+
+DECISIONS:   New standalone plot script (no dolfinx, reads existing CSVs; no re-simulation). Added a 6th panel
+             "longest flow path" = max over part of min stretched distance to a gate (y * sqrt(Kxx/Kyy)) as the explanation.
+ACTIONS / FILES:   new utils/plot_box_vs_25mm.py; new figures
+             outputs/ga_distance/box_test_50mm/4G_4V/figures/objectives_vs_25mm.png
+             outputs/ga_distance/box_test_whole_part/4G_4V/figures/objectives_vs_25mm.png
+RESULTS:     ±25 best 34.69 s, dry 17.0 %, wasted 3.4 %, flow path 150 mm.
+             ±50 runs: 40.73/42.53/41.42 s (+17/+23/+19 %), dry 47/27/26 %, flow path 153/148/156 mm.
+             whole-part: 120.05/122.34/57.05 s (+246/+253/+64 %), dry 59/85/97 %, wasted 58-62 %, flow path 262/254/178 mm.
+             Causes: same budget (~320 coarse evals) over 2^16 (±50) / ~1e12 (whole) larger space; seed not in gen 0
+             (±25 run had seed + elitism); fastest coarse layouts in every box run trap air (fine 2.6-9 %) and are
+             ranked out; whole-part gates cluster -> longer flow path (t ~ L^2). Possible inconsistency: history/summary
+             "best coarse fill_time final" (e.g. 37.77 s) is labelled no-trapped-air but the same layout has trapped air in evaluations.csv.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (stage-1 distance seed with ports on the boundary, 1G1V)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you answer me, if I only do seeding but with the constraint of the inlet and outlet must be on the boundary. What is best configuration
+(interrupted during the smoke run) then:
+can you just generate the result for 1g1v and I want to see what is the best result using the stage 1 algorithm and require the inlet and the outlet must be bounded the boundary of the setup
+
+DECISIONS:   Same stage-1 score/GA as optimize.seed_layout; gate = 1 gene along the perimeter; vent = farthest BOUNDARY
+             node of each cut-off group (group not touching the boundary = unventable = trapped). One fine FAN run of the seed.
+             Checked against a 2 mm brute-force scan of the whole perimeter.
+ACTIONS / FILES:   rtm/distance.py: opt-in edge_only (layout) / allowed (vent_groups); default output unchanged (4G4V seed
+             reproduced, PI 0.311). New utils/optimize_boundary_seed.py (--case, --smoke).
+             outputs/ga_distance_boundary/1G_1V/seeds.csv, best/figures/{isochrones,pressure_stages}.png
+RESULTS:     1G1V boundary seed: gate (0.0,52.7) mm, vent (342.9,241.0) mm, PI 0.898, d_fill 434 mm;
+             FAN fine: fill 375.71 s, dry 0.001 %, trapped 0 %. Mirror layouts equal (scan PI 0.899-0.901).
+             vs unconstrained seed (43.5,190.6)->(342.9,0): 257.88 s (+46 %); vs ±25 GA best 211.38 s (+78 %).
+             Edge-centre gate: d_fill 382 mm but splits fill into 2 corners -> 2.2 % trapped with 1 vent (PI 22.6).
+             Wall: stage 1 34 s, total 227 s (incl. figures); performance_log rows appended.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (why gate at 52.7 mm; 1G1V four boundary layouts compared)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+why this is not optimal on the both edge but instead to be on half of the edge
+then:
+can you generate me a comparsion between middle point to cornor, The current optimal and cornor to cornor and middle point to middle point
+
+DECISIONS:   Gate height sweep on stage-1 score (no FAN): 52.7 mm is where the bottom-right pocket reaches
+             MIN_GROUP = 0.2 % of area (threshold artefact, not physics). Four layouts simulated on fine mesh:
+             A (0,120.5)->(342.9,241), B (0,52.7)->(342.9,241), C (0,0)->(342.9,241), D (0,120.5)->(342.9,120.5).
+ACTIONS / FILES:   new utils/compare_1g1v_layouts.py (--plot-only redraws from summary.csv);
+             outputs/ga_distance_boundary/1G_1V/compare/{summary.csv,objectives.png,layouts.png,<layout>/figures/}
+RESULTS:     fill [s] / trapped air [% pore] / dry spot [% pore]:
+             A 325.6 / 0.54 / 0.66;  B 375.7 / 0 / 0.001;  C 648.3 / 0 / 0.009;  D 326.5 / 0.93 / 2.20.
+             C is 1.73x B although flow path only 483 vs 434 mm (d^2 predicts 1.24x): corner port opens a quarter
+             circle (half the inflow of an edge port) to fill the same part area.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (fill-time definition; square plate 1G1V boundary optimisation)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+sorry just to confirm is the fill time computed from just when the inlet flow reach the outlet and it stopped
+then:
+question if you are doing the same optimization but your plate is a square instead can you run the simulation and show me the best result?
+
+DECISIONS:   Fill time = every node full (fan.py while not filled.all()), not first arrival at the vent; pockets
+             still fill in FAN (A5), trapped air computed afterwards. Square plate: user chose same area
+             287.5 x 287.5 mm and "1G1V boundary + 4 layouts". Same material K = diag(2e-9, 1e-9).
+ACTIONS / FILES:   utils/optimize_boundary_seed.py: --plate L W [mm] (sets CFG.L/W in workers, passes L/W to simulate);
+             utils/compare_1g1v_layouts.py: --plate, B read from <seed dir>/seeds.csv, run() takes L/W.
+             outputs/ga_distance_boundary_287.5x287.5mm/1G_1V/{seeds.csv,best/figures,compare/}
+RESULTS:     square boundary seed: gate (287.5,238.3) vent (0,0), PI 0.890, fill 392.12 s, trapped 0 %.
+             square compare fill [s] / trapped [%]: A 302.0 / 2.80; B 392.1 / 0; C 663.9 / 0; D 307.3 / 5.31.
+             rectangle for reference: A 325.6 / 0.54; B 375.7 / 0; C 648.3 / 0; D 326.5 / 0.93.
+             Seed stage 225 s wall; compare not timed (no performance_log row).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (boundary stage-1 checked against FAN: stage 1 is wrong for boundary gates)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+the algorithm is off. Please double check The result is not making sense.
+the algorithm for checking the best configuration  at the boundary is off. Please double check The result is not making sense.
+
+DECISIONS:   Ground truth = fine FAN sweep of the gate along a quarter of the perimeter (mirror symmetry of diagonal K),
+             vent = stage-1 rule (farthest boundary point); 16 gates x 2 plates, one wave of 32.
+ACTIONS / FILES:   new utils/check_boundary_seed_1g1v.py;
+             outputs/ga_distance_boundary_check/{342.9x241mm,287.5x287.5mm}/{sweep.csv,sweep.png}
+RESULTS:     Stage-1 predicts trapped pockets (A_v 0.3-2 %) for gates 60-150 mm from the corner; FAN shows 0 % there.
+             Rectangle: best trapped-free FAN = gate (150,0) vent (342.9,241) 329.2 s, or (0,103.3) 330.9 s,
+             vs stage-1 choice (0,52.7) 375.7 s (-12 %). Exact mid-edge: 324.6-325.6 s but 0.54-0.62 % trapped.
+             Square: best trapped-free = gate (0,102.7) vent (287.5,287.5) 327.1 s vs stage-1 392.1 s (-17 %).
+             Causes: (1) distance model assumes circular fronts; real fronts flatten once they hit the side walls,
+             so the far corner is not sealed off; (2) fill ∝ d² ignores the inlet opening (corner gate 1.4x slower than predicted).
+STATUS:      done; awaiting user decision on how to fix stage 1 (FAN sweep vs relaxed trapped-air term)
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (fix: 1G1V boundary layout chosen by FAN sweep; reruns)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you fix and rerun the result
+
+DECISIONS:   Fix = recommended option: choose 1G1V boundary layout by fine FAN sweep (pass 1: 16 gates per plate on a quarter
+             of the perimeter; pass 2: 8 gates per half-edge between the fastest trapped-free gate and its neighbour toward
+             mid-edge); best = no trapped air, then shortest fill (rank_key). Vent = farthest boundary point (stage-1 rule).
+             Stage-1 seed kept only as reference layout S.
+ACTIONS / FILES:   utils/check_boundary_seed_1g1v.py: pass 2 + best.csv + star in sweep.png.
+             utils/compare_1g1v_layouts.py: B = check best.csv; new layout S = stage-1 seed.
+             Reran both; removed stale compare/B_boundary_seed folders (stage-1 figures now under compare/S_stage1_seed).
+RESULTS:     Rectangle best: gate (159.5,0.0) vent (342.9,241.0): fill 326.71 s, trapped 0, dry 0.26 % (stage-1 375.71 s: -13.0 %).
+               left-edge equivalent (0,114.8): 326.91 s, trapped 0. Exact mid-edge 324.6-325.6 s but trapped 0.54-0.62 %.
+             Square best: gate (0.0,111.8) vent (287.5,287.5): fill 319.95 s, trapped 0, dry 0.005 % (stage-1 392.12 s: -18.4 %).
+             Trapped air appears abruptly within ~2-12 mm of mid-edge on each plate.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (original problem: best 1G1V on the experiment plate)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you run our original problem. What is the best 1g1v configuration for the rectangluar plate 250 350. Check what is our original experiment.
+(mid-turn) what is the result??
+
+DECISIONS:   experiment_configuration.md: plate 342.9 x 241 mm (13.5 x 9.5 in; "250 350" taken as rounded), original
+             experiment = Placement_1 gate (0,120.5) vent (342.9,120.5). All outputs/ga_distance_boundary* folders had
+             been deleted (not by Claude); regenerated with optimize_boundary_seed --case 1, check_boundary_seed_1g1v,
+             compare_1g1v_layouts.
+RESULTS:     Best boundary 1G1V: gate (159.5,0) vent (342.9,241): 326.71 s, trapped 0, dry 0.26 %.
+             Original experiment (D): 326.53 s, trapped 0.93 %, dry 2.20 %, wasted 0.30 %.
+             Interior gate allowed (ga_distance results.csv): gate (65.1,166.2) vent (342.9,0): 211.38 s, trapped 0.
+             Same numbers as the previous entry (deterministic).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (why corner-to-corner is 2x slower; physical explanation of the 1G1V boundary optimum)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+are you sure this does not seems right the digonal line to diagronal line would result in this long of a fill time increase. i have a feeling the simulation is putting the inlet as into the page
+
+I think the algorithm is not correct. I need you to double check and actually undersand this case. The idea is not to force to a specific result but to generate a conviencing explaination why this is the optimal. Right now it feels like it is becuase the stage 1 is designed for no bounded inlet and outlet and so that's why the result does not make any sense
+
+DECISIONS:   Inlet model checked in rtm/geometry.py: port = 10 mm disk cut from the 2D plate (edge: half-circle notch,
+             corner: quarter-circle notch), resin enters in-plane through the arc (not through-thickness). Verified FAN
+             against the exact radial solution t(R) = phi mu/(4 Ke dp) [R^2(2 ln(R/r0)-1)+r0^2] in stretched coordinates
+             (Ke = sqrt(KxKy)), valid for any opening angle until the front reaches a far wall.
+ACTIONS / FILES:   new utils/explain_port_angle.py; outputs/ga_distance_boundary_check/explain/{radial_check.png,area_vs_time.png,summary.csv}
+RESULTS:     FAN vs exact (radial part, median): corner 1.1 %, mid short edge 2.8 %, (159.5,0) 3.0 %, centre 2.8 % -> solver correct.
+             Whole-plate estimate t(R_eq), R_eq = sqrt(2A/theta): 90 deg 633 s (FAN 648), 180 deg 287 s (FAN 326/327),
+             360 deg 128 s (FAN 132, but 17.2 % trapped with 1 vent). Fill time ~ 1/opening angle: corner 2x edge 2x interior.
+             1D line inlet along whole short edge: 136 s (if the real inlet is a distribution line, not a point port).
+             Explanation of optimum: every edge position away from corners has the 180 deg opening -> 325-331 s; near a corner
+             the far wall cuts the fan toward 90 deg -> slower; tie-break = trapped air: mid-edge leaves 2 far corners,
+             1 vent -> shift gate off-centre so one corner fills last, vent there. Stage 1 (Jiang 2002, interior ports)
+             has no opening-angle term and assumes circular fronts -> wrong for boundary ports.
+STATUS:      done; open question for team: real inlet = point port (10 mm) or line/distribution channel? (config [TBD])
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry (0.2 % limit explained; checked against Jiang et al. 2002)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+what is that 0.2% limit? Can you explain this?
+then:
+can you check if this term is mentioned in the paper and how does the paper model this?
+
+DECISIONS:   Read 1-s2.0-S1359835X01001464-main.pdf (Jiang, Zhang & Wang 2002), Sec. 2.2-2.3, Figs. 7, 9, 15-16.
+RESULTS:     Paper has NO minimum group size: every group formed when the unfilled nodes split gets a vent; the number
+             of vents is an output (Sec. 2.2, Fig. 7). Eq. (1) PI = d_vent/d_max + k A_v/A, k = 1000, A_v = area of
+             regions that need a vent but have none; example (Figs. 15-16) regions are 7.7 % and 4.3 % of the area.
+             Assumptions: thin part, uniform ISOTROPIC K, nodes fill in order of distance; paper notes the front is
+             radial only until it meets boundaries/inserts. Coarse meshes (200-1200 nodes). Fig. 9 (rectangle):
+             gate mid short edge -> vents at both far corners.
+             MIN_GROUP (distance.py) and MIN_POCKET (objective.py) = project additions (grid/mesh noise filter), value
+             0.2 % not derived in the log. Without the filter, the paper's PI with 1 vent would pick the exact corner
+             gate (pocket penalty 1000 x A_v outgrows the distance gain for any offset), i.e. corner-to-corner.
+             Also: FAN-sweep best (159.5,0) sits at the MIN_POCKET edge (161.9 mm reports 0.205 %).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 85 (stage 1 changed to match Jiang et al. 2002 exactly; boundary 1G1V rerun)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you update our method to match exactly what's stated the paper?
+
+DECISIONS:   Paper-exact items: Eq. 1 with d_vent (was d_fill, run 5); no minimum group size (MIN_GROUP 0.2 % -> 0).
+             Checked first: with MIN_GROUP = 0 the 4 mm grid gives the same groups as a 2 mm grid for 7 test gates
+             (no false groups), so the filter is not needed. Kept (paper-consistent, stated): y stretched by
+             sqrt(Kx/Ky) (paper Sec. 2.3 names permeability weighting of the distance as the way to handle real
+             preforms); fixed vent count with A_v for unvented groups (paper Eqs. 2-4). Kept, NOT in the paper
+             (now labelled as ours): largest groups get vents first; extra vents at farthest node; edge_only option.
+             FAN MIN_POCKET (objective.py) unchanged: it is a simulation trapped-air filter, not part of the paper.
+ACTIONS / FILES:   rtm/distance.py (MIN_GROUP = 0, PI uses d_vent, docstring run 6 + what is/isn't from the paper);
+             prompt/experiment_configuration.md stage-1 row updated. Reran utils/optimize_boundary_seed.py --case 1
+             (overwrote outputs/ga_distance_boundary/1G_1V/seeds.csv and best/figures).
+RESULTS:     Paper-exact boundary 1G1V: gate (0,241) corner, vent (342.9,0) opposite corner, PI 1.000, FAN 648.32 s,
+             trapped 0. Every other boundary gate has PI > 1 (any offset makes a near-side corner pocket):
+             h = 5 mm PI 1.038, 52.7 mm 2.884, mid short edge 22.5, (159.5,0) 18.97.
+             Not rerun: optimize.py (outputs/ga_distance/seeds.csv exists, so stage 1 would be skipped);
+             compare_1g1v_layouts S now = corner layout (same as C).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 86 (distance method only, 1G1V boundary vs free; hardcoding audit; run.sh --distance-1g1v)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you read this project and this tool. I want to understand with the distance method What is the optimal inlet and outlet configuration. On the boundary and no on the boundary and draw out the fluid flow simulation result. Let me know if the solution is hardcoded that is not allowed for a prefered solution
+(after interrupt)
+Can you add to run.sh to just run 1g1v inlet and outlet configuration with just stage 1 using the distance initialization. And what is the most optimal configuration
+
+DECISIONS:   Stage 1 only, current rtm/distance.py (paper-exact Eq. 1, Entry 85). No GA: EXHAUSTIVE scan of every
+             gate position on the 4 mm distance grid (snap rule of optimize.snap), so the optimum is global on the
+             grid and nothing is hardcoded. boundary = gate+vent on edge (edge_only=True); free = anywhere.
+             Winners + experiment Placement_1 simulated with FAN, fine 4/0.8 mm mesh.
+             Found: outputs/ga_distance/results.csv interior 1G1V (65.1,166.2) is from the OLD run-5 score and
+             optimize.py skips stage 1 when seeds.csv exists -> stale. utils/check_boundary_seed_1g1v.py,
+             compare_1g1v_layouts.py, explain_port_angle.py and my first distance_1g1v.py disappeared from disk
+             during the session (not deleted by Claude); distance_1g1v.py recreated.
+ACTIONS / FILES:   new utils/distance_1g1v.py; run.sh: --distance-1g1v -> utils/distance_1g1v.py.
+             outputs/distance_1g1v/{summary.csv, pi_map.png, boundary|free|experiment_Placement_1/figures/}
+RESULTS:     boundary: 284 positions, best PI 1.000 gate (0,0) vent (342.9,241), 4 ties (the 4 corners, symmetry).
+             free: 5015 positions, best PI 1.000, SAME corner-to-corner layout (no interior gate has PI < 1:
+             every non-corner gate leaves >= 2 cut-off groups, 1 vent -> A_v > 0 -> +1000 A_v/A).
+             FAN: corner->corner 648.35 s, trapped 0 %, dry 0.009 %; experiment mid->mid 326.53 s, trapped 0.94 %.
+             Run time: scan 20 s, FAN 123 s, total 145 s (performance_log.csv, sub_run distance_1g1v).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 87 (does dropping the boundary constraint change the 1G1V layout?)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+question if i do not need to force the point to be at the boundary would the inlet outlet configuration be different?
+
+DECISIONS:   Answered from existing results, no new runs.
+RESULTS:     Distance method (stage 1, Entry 86): no difference, free scan (5015 positions) = boundary scan = corner->corner,
+             PI 1.000, FAN 648 s. FAN-based (stage 2): yes, interior gate faster: ga_distance 1G1V best gate (65.1,166.2)
+             vent (342.9,0) 211.38 s trapped 0 (FAN numbers valid; its stage-1 seed came from the old run-5 score);
+             best boundary by FAN sweep (Entry 80) 326.7 s; centre gate ~132 s but 17.2 % trapped with 1 vent (Entry 83).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 88 (what is outputs/distance_1g1v/experiment_Placement_1)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+RTM-Optimizer/outputs/distance_1g1v/experiment_Placement_1
+
+What is this placement configuration?
+
+DECISIONS:   Explained only, no runs. It is the physical experiment layout (Placement_1 in main.py /
+             experiment_configuration.md), added by utils/distance_1g1v.py as a fixed reference, not an optimiser output.
+RESULTS:     gate (0,120.5) vent (342.9,120.5) mm: 326.53 s, trapped 0.935 %, dry 2.197 %, wasted 0.304 %.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 89 (stage 1 checked against Jiang et al. 2002 Fig. 21, Model 1 rectangle)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[image: Jiang 2002 Fig. 21 (a)-(d), gate/vent layouts on a rectangle] Can you check if this match the result in the paper
+
+DECISIONS:   Image = paper Fig. 21 (Model 1, Tables 1-4, isotropic K, ~560-node mesh). Compared 3 ways on our plate:
+             paper's layouts (corners/mid-edges read off the figure) scored with our PI; our stage-1 GA
+             (optimize.seed_layout) with isotropic K; and with our K. Saved image as logs/attachments/2026-12-04_jiang_fig21.png.
+             Bug found and fixed in the new script: pool workers are reused, so CFG.K_yy set by an isotropic job leaked
+             into a later anisotropic job; K now set in every job.
+ACTIONS / FILES:   new utils/optimize_paper_fig21_check.py; outputs/paper_fig21_check/{fig21_check.png, summary.csv}.
+RESULTS:     (a) 1G1V: match (corner -> opposite corner), our PI 1.000 vs paper 0.946 (paper gate node 5 slightly off
+                 the corner; on our 4 mm grid any offset makes 4 tiny corner groups, e.g. 1 % offset -> PI 1.135).
+             (b) 1G2V: match (gate mid long edge, vents at the two far corners), PI 0.706 vs 0.677.
+             (c) 2G1V: NO match. Paper layout (2 gates in near corners, vent mid far edge) scores 0.706 with our PI,
+                 our GA found 0.908 (iso) / 0.882 (our K; paper layout 0.789).
+             (d) 2G2V: NO match. Paper layout (gates mid long edges, vents mid short edges) scores 0.500, GA 0.588 / 0.578.
+             -> the score agrees with the paper; the stage-1 GA (pop 40, 100 gen, continuous x,y) misses the optimum for
+                2 gates: optima sit exactly on corners/mid-edges, which random continuous genes rarely hit.
+                Implication: optimize.py stage-1 seeds for >= 2 gates are likely sub-optimal.
+             Run time ~2 min per run (distance only, no FAN; no performance_log row).
+STATUS:      done; fix of the stage-1 search (e.g. exhaustive/node-based like the paper) awaiting user decision
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 90 (triangular part: optimal 1G1V by the distance method)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you make a tranigle and solve for the optimal 1g1v?
+
+DECISIONS:   Triangle not specified -> right triangle = our plate cut along its diagonal, corners (0,0), (342.9,0), (0,241) mm
+             (legs 342.9 x 241 mm, area 41,320 mm^2), same material (Experiment 1 K, phi, mu, dp), 10 mm ports.
+             Method = stage 1 only (same as Entry 86): exhaustive scan of every gate position on the 4 mm grid, boundary-only
+             and free; winners checked with FAN on the fine 4/0.8 mm mesh.
+ACTIONS / FILES:   rtm/config.py: optional `vertices` (convex polygon, CCW) + `outline` property (None -> L x W rectangle).
+             rtm/geometry.py: polygon surface when vertices given. rtm/plotting.py: outline drawn as a Polygon.
+             rtm/distance.py: adaptation 3, grid nodes inside the polygon, boundary = node with an outside neighbour,
+             d_max = longest corner-to-corner distance. Verified: rectangle grid/graph/d_max and 120 random layouts
+             (PI, vents) bit-identical to the previous code.
+             utils/distance_1g1v.py: --triangle (./run.sh --distance-1g1v --triangle); snap generalised to any edge
+             (identical to optimize.snap on all 5307 rectangle nodes). outputs/distance_1g1v_triangle/.
+RESULTS:     boundary (228 positions) and free (2513 positions) give the SAME layout: gate (0, 239.7) mm = 1.3 mm from the
+             55 deg corner (0,241), vent at the 35 deg corner (342.9, 0); PI 0.9973 (ends of the hypotenuse = longest
+             distance in the stretched plane, 483 mm). FAN: 593.55 s, trapped air 0 %, dry spot 0.003 %, wasted 0.002 %.
+             Same pattern as the rectangle: with 1 vent the x1000 trapped-air term forces gate and vent into the two
+             farthest-apart corners. Run time 38 s (scan 7 s, FAN 29 s).
+             Note: the objectives text box on isochrones.png covers the top-left corner (gate marker hidden); not changed.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 91 (interior gate vs corner-to-corner diagonal, rectangle 1G1V)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[image: pressure_stages.png, gate ~(43.5,190.6), vent (342.9,0)] without force it to be at the side is this better than the diagonal line?
+
+DECISIONS:   Image = outputs/ga_distance/seeds/1G_1V/figures/pressure_stages.png, the run-5 stage-1 seed (seeds.csv row 1).
+             Saved as logs/attachments/2026-12-04_run5_seed_1g1v_pressure.png. Rescored with the current (paper-exact) PI.
+RESULTS:     FAN: interior seed 257.88 s, trapped 0, dry 0.003 % vs diagonal corner->corner 648.35 s (2.5x slower);
+             stage-2 best (65.1,166.2) 211.38 s. Current PI: seed 5.824 (3 unvented corner groups 0.199/0.199/0.102 %
+             of area, all just under the old 0.2 % filter, so run 5 scored it 0.833); stage-2 best 13.59; corner 1.000.
+             FAN shows none of those corner pockets: fronts flatten on the walls and the corners fill before the vent
+             corner (95 % snapshot: last region = vent corner). The distance score's pocket penalty is the reason the
+             paper-exact method rejects the faster interior layout.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 92 (stage-1 seeds regenerated with the paper-exact score; degenerate 1-vent seeds found)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you regenerate the seeding for thisRTM-Optimizer/outputs/ga_distance/seeds
+
+DECISIONS:   Regenerate stages 1 + 1b with the current rtm/distance.py (paper-exact Eq. 1, Entry 85), all 25 cases.
+             Old run-5 seeds kept: outputs/ga_distance/seeds.csv -> seeds_run5.csv, seeds/ -> seeds_run5/ (the stage-2
+             results.csv and <n>G_<n>V/ folders were built from them and are NOT regenerated).
+ACTIONS / FILES:   optimize.py --seeds-only (forces stage 1 + 1b, overwrites seeds.csv, logs run time, skips stage 2);
+             utils/plot_ga_distance.py --seeds-only (seed figures only, no seed-vs-best charts mixing old results);
+             prompt/generic_skills.md §4 note. New outputs/ga_distance/seeds.csv and seeds/<g>G_<v>V/figures/ (25).
+RESULTS:     Run time: stage 1 281 s, stage 1b 888 s total (performance_log sub_run ga_distance_seeds); figures 661 s.
+             New vs run-5 FAN fill: slower in 22/25 cases, equal in 1G4V/1G5V (132.6/138.6 s). E.g. 1G1V 648.3 vs 257.9 s,
+             2G2V 167.0 vs 72.6 s, 5G5V 45.7 vs 29.1 s. Trapped air > 0 in 8 new seeds: 4G1V 97.55 %, 5G1V 71.60 %,
+             2G2V 1.20 %, 5G3V 0.93 %, 2G5V 0.48 %, 3G4V 0.40 %, 4G4V 0.28 %.
+             Cause of 4G1V (debugged): PI 0.243 (< paper's lower bound 0.25). With MIN_GROUP = 0 the true last-fill
+             region (342.9,0) splits at the very end into two groups (local maxima 0.1 mm apart) and a 0.029 % pocket
+             forms between the gates near (0,20); group areas are taken at the split moment, so all 4 groups are
+             0.005-0.029 %. "Largest group first" (ours) puts the vent in the pocket beside the gates: d_vent 24 mm,
+             A_v 0.02 % -> PI 0.243, while in reality everything else is cut off from that vent (FAN 97.6 % trapped).
+             Also known (Entry 89): stage-1 GA misses the optimum for >= 2 gates.
+STATUS:      done; awaiting user decision on fixing stage-1 A_v (area cut off from all vents, like FAN trapped_air)
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 93 (why stage 1 diverges from Jiang 2002 Fig. 21 (c) 2G1V and (d) 2G2V)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[image: Jiang 2002 Fig. 21 (c), (d)] For 2g1v and 2g2v can you check what is causing it to diverge from the paper result?
+
+DECISIONS:   Isotropic K (paper), our plate, current rtm/distance.py. Test 1: exhaustive scan of both gates on all boundary
+             node pairs (41,722 pairs, 12 mm min gap as optimize.py). Test 2: move one paper gate +-20 mm along its edge.
+             Test 3: chance that the GA's continuous genes produce such layouts. Attachment saved:
+             logs/attachments/2026-12-04_jiang_fig21_cd.png.
+ACTIONS / FILES:   new utils/paper_fig21_diagnose.py; outputs/paper_fig21_check/{diagnose.png, diagnose.csv}. Run 4.5 min.
+RESULTS:     (c) 2G1V: scan best PI 0.7002 = mirror of the paper layout (gates top corners, (0,237) + (342.9,241));
+                 paper layout 0.7057 (0.8 % worse, a 4 mm grid offset); our GA 0.9077. 0.38 % of pairs have PI < 1,
+                 0.01 % are within 1 % of the best.
+             (d) 2G2V: scan best PI 0.500 = paper layout exactly (6 ties: gates at the two long-edge midpoints or the two
+                 short-edge midpoints, +-4 mm); our GA 0.5876. 0.024 % of pairs within 1 % of the best.
+             Sensitivity: moving one gate off the optimum raises PI in steps (each step = a new unvented corner pocket
+             x 1000): (c) +0.04 at 2 mm, > 1 at 14 mm; (d) flat within +-5 mm, then steps.
+             (Left panel: positive offsets of the corner gate are clipped at x = L, so that flat part is not data.)
+             Cause: NOT the score (paper layouts are the global optimum of our PI on the boundary). It is the stage-1
+             search: genes are continuous x,y over the whole plate, a port reaches an edge only when within 5 mm
+             (P(corner) per gate 1.2e-3), the optimum is a narrow needle on a step-shaped landscape, and
+             mutation-by-replacement cannot fine-tune; 4000 evaluations do not find it. The paper searches node IDs.
+STATUS:      done; fix (node-based / boundary-scan seeding of stage 1) awaiting user decision
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 94 (stage-1 search changed to the paper's node-ID GA; is the paper boundary-only?)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you implement the search like the paper does
+(mid-turn) is the paper constraint to boundary only for inlet and outlet?
+
+DECISIONS:   Paper Sec. 2.3-2.4: gates = discrete node IDs (binary-coded GA, GENESIS), Min PI s.t. L_I in L_fI, feasible
+             region "determined with the common knowledge or designer's preference of tooling design" -> NOT boundary-only;
+             vents are not variables (farthest node of each group, may be interior). Fig. 21 optima are on the boundary
+             because PI is lowest there.
+             Implementation: optimize.seed_layout genes = node IDs (int). Tried (isotropic, Fig. 21 check):
+               all 5307 grid nodes: (c) 1.207, (d) 0.559 -> worse for (c);
+               12 mm candidate grid (SEED_NODE_H, 29 x 21 = 609 nodes, corners + edge midpoints are nodes, ~ paper's 562):
+               (d) 0.524 = paper layout (paper 0.526), (c) 1.103 with GA seed 21.
+             Encoding test (4 random seeds each, 2G1V / 2G2V iso): int pop40: 0.706 x3, 1.327 / 0.574-0.632;
+               int pop100: best 0.706 once / 0.599-0.625; binary 10-bit, two-point crossover: 0.706 once / 0.574-0.689;
+               binary pop100: 0.706 x2 / 0.61-0.689. Binary encoding not better -> kept int node IDs (simplest).
+               The GA is stochastic: 2G1V hits the optimum (0.706 vs global 0.700) in 3/4 runs, 2G2V never reaches 0.500.
+ACTIONS / FILES:   optimize.py (SEED_NODE_H, seed_layout on node IDs); prompt/experiment_configuration.md stage-1 row.
+             outputs/paper_fig21_check/{fig21_check.png, summary.csv} rewritten by the last check run.
+             Seeds (outputs/ga_distance/seeds.csv) NOT regenerated with the new search yet.
+STATUS:      done; open: restarts (best of several GA seeds) for reliability, regenerate seeds, A_v fix (Entry 92)
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 95 (explain stage 1 set-up and objective)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Tell me exactly what you are doing for setting it up and what does the algorithm optimize it for. I only care about stage 1 right now
+
+DECISIONS:   Explanation only (current code: rtm/distance.py run 6 + optimize.seed_layout node-ID GA, Entry 94). Flagged:
+             d_vent = largest distance from a vent to its NEAREST gate (paper wording: "maximum of the distances between
+             any gate and vent"); A_v measured at the split moment (Entry 92 flaw); GA stochastic.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 96 (is the "candidate nodes incl. every boundary node" fix implemented?)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Search like the paper does: pick gates from a list of candidate nodes that includes every boundary node, corners and midpoints included. 
+
+Is this fix implemented
+
+DECISIONS:   Checked optimize.seed_layout (Entry 94). Answer: partly. Candidates = 12 mm grid, 29 x 21 = 609 nodes: corners
+             and all 4 edge midpoints yes, boundary nodes only every ~12 mm (96), not every 4 mm boundary node (292).
+             No code change made.
+STATUS:      done; awaiting user choice (add all 292 4-mm boundary nodes to the candidate list?)
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 97 (explain the stage-1 GA and "search like the paper")
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[pasted: "3. Search" section of the previous answer]
+Can you elobrate on this ga part and what does it mean Search like the paper does: pick gates from a list of candidate nodes that includes every boundary node, corners and midpoints included.
+
+DECISIONS:   Explanation only, worked example with node IDs of the 29 x 21 candidate grid (ID = 21*ix + iy:
+             0 = (0,0), 20 = (0,241), 294 = (171.4,0), 588 = (342.9,0), 608 = (342.9,241)). No code change.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 98 (explain step 2 "evaluate one layout" and step 3 "search")
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+2. What it does for one candidate layout (given the gates)
+
+What is this step and step 3?
+
+DECISIONS:   Explanation only, with two worked 1G1V examples computed by rtm/distance.py (corner gate, mid-left-edge gate).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 99 (Jiang 2002 reproduced as the paper does it: Model 1, all 5 cases of Tables 1-5)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[image: "How it differs from the paper" table] Can you implement exactly like what the paper does and run all the example paper configuration and compare the result?
+
+DECISIONS:   Reproducible: Model 1 only (rectangle). Models 4, 5, 8, 9 come from Refs [5], [7] (Figs. 8, 20 only, no
+             dimensions/meshes; several non-convex) -> not reproducible. Paper-fixed: isotropic K, gate = any node,
+             no port size/snap/gap, all groups (no minimum), Eq. 1, binary GA (GENESIS), trials = paper's Model 1 totals
+             (758, 1000, 3071, 3012, 501). ASSUMED (not in paper): Model 1 = 16 x 10 (aspect ~1.55-1.6 measured on
+             Fig. 21; 1G2V PI 0.677 implies ~1.61); 562-node FE mesh -> 29 x 19 = 551-node grid; largest groups get
+             vents; GENESIS defaults pop 50, two-point crossover 0.6, bit mutation 0.001, elitist, SUS; 10 bits/gate,
+             ID mod 551. Each case: paper Fig. 21/Table 5 layout scored by us, exhaustive true optimum, 20 GA runs.
+ACTIONS / FILES:   new utils/optimize_paper_jiang2002_model1.py; outputs/paper_jiang2002_model1/{results.csv, ga_runs.csv,
+             layouts.png}. Run 2 min. Attachment: logs/attachments/2026-12-04_paper_vs_ours_table.png.
+RESULTS:     case | paper PI | paper layout (our PI) | true optimum | GA best/median/worst, % runs at optimum
+             (a) 1G1V   0.946 | 1.000 | 1.000 corner->corner (4 ties)        | 1.000/1.000/2.437, 95 %
+             (b) 1G2V   0.677 | 0.679 | 0.679 mid long edge, far corners    | 0.679/0.679/0.718, 90 %
+             (c) 2G1V   0.668 | 0.679 | 0.660 2 corners (1 node off) + mid  | 0.851/1.450/3.388,  0 %
+             (d) 2G2V   0.526 | 0.500 | 0.500 mid edges (6 ties)            | 0.500/0.570/0.698, 15 %
+             (e) 1G unl 0.503 | 0.500 | 0.500 centre gate, 4 corner vents   | 0.500/0.500/0.526, 80 %
+             -> the distance model + Eq. 1 reproduce the paper's optimal layouts in all 5 cases (PI within 0.054,
+                differences = mesh: paper node 5 not exactly the corner etc.). The paper-style GA is reliable for 1 gate
+                but not for 2 gates (paper reports one run per case). 2-gate exhaustive scan: 151,525 layouts in seconds.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 100 (project clean-up: two objectives, outputs reorganised, README)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+This project is becoming so messy that I cann't understand. Can you first do a clean up and organize all the result that we've run
+USER PROMPT (verbatim):
+For outdated result just delete and there are two main objective, Objective 1, Just using the distance paper to perdict the best simulation and use the FAN to validate the result / Objective 2, 2 stage Stage 1 is use the distance algorithm to create the seeding / Then Stage 2 using the initial seeding and generate all population within the 25mm boundary box and generate all population within 50mm boundary box. / Can you also create a readme file for this project
+
+ACTIONS / FILES:   optimize.py: --objective {1,2} (required), --box <mm> (default 25), --smoke; objective 1 -> outputs/
+             objective1_distance/seeds.csv; objective 2 -> outputs/objective2_two_stage/box_<N>mm/. utils/plot_ga_distance.py:
+             --objective 1 | --objective 2 --box N. Milestone 1 outputs -> outputs/milestone1/ (Experiment_1-4, mms,
+             geometry_check.png, placement_comparison.csv). 1G1V scans + paper check -> outputs/objective1_distance/
+             {1g1v_rectangle,1g1v_triangle,paper_check_model1}. Moved to legacy/: optimize_boundary_seed.py,
+             optimize_box_test.py, plot_box_vs_25mm.py, vent_study_4G4V.py, optimize_paper_fig21_check.py,
+             paper_fig21_diagnose.py. New README.md; generic_skills.md §3/§4 and experiment_configuration.md §4 updated.
+             Outdated outputs/ga_distance, ga_distance_paper_pi, ga_distance_run4_no_trapped_air, paper_fig21_check:
+             rm -rf blocked by the auto-mode permission check -> awaiting user approval (runs 3, 4 are in git).
+STATUS:      done except the deletion; objective 1 and objective 2 (25, 50 mm) need rerunning with the current code.
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 101 (FAN solver selectable per run: fast DarcySolver or plain FEniCSx LinearProblem)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+if you trace back i think previously there is some point we just solve the fans using francis. can you help me to support both method. The current one so each solution is faster and and the old one that solve the PDE using Fancis only without any individual code
+USER PROMPT (verbatim):
+no implement in a way we can choose the solver we use. Like for each run we can specify the run configuration
+
+ACTIONS / FILES:   rtm/config.py: fan_solver ("fast" | "linearproblem", default from env RTM_FAN_SOLVER, validated);
+             rtm/pressure.py: solve_linear_problem (new fem.petsc.LinearProblem per call); rtm/fan.py picks the solve;
+             run.sh: --fan-solver X anywhere on the line -> -e RTM_FAN_SOLVER; performance rows record fan_solver
+             (main.py, optimize.py, utils/distance_1g1v.py). New utils/check_fan_solvers.py.
+RESULTS:     fine 4/0.8 mm mesh, bit-identical node fill times and objectives for both solvers.
+             experiment mid->mid: fast 120.6 s (16.8 ms/step), linearproblem 254.6 s (35.5 ms/step);
+             corner->corner: 102.6 s vs 218.8 s -> linearproblem ~2.1x slower.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 102 (README restructured: milestone 1 = solver validation, objectives 1/2, evaluation metrics)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Can you summarize in the README milestone 1 focus on validating the Darcy's law solver. and Objective 1 is distance only for finding the optimal configuration and objective 2 is a combination of 2 stage optimization with 4 objective. Can you also move the four object into metric(not sure if the name would be the best) but this is how we evaluate it
+
+ACTIONS / FILES:   README.md: overview table (Milestone 1 / Objective 1 / Objective 2); Milestone 1 section = Darcy solver
+             validation (MMS rates L2 ~2.0, H1 ~1.0; 4 experiments table); Objective 1 = distance only (FAN only reports);
+             Objective 2 = seed + FAN GA in +-25 / +-50 mm box; new "Evaluation metrics" section (fill time, dry spot,
+             weld line, wasted resin; trapped air noted as the 5th quantity the code still ranks on). Method details
+             section replaces the old "two objectives" section. No code change.
+STATUS:      done; open question to user: stage 2 uses 5 objectives (incl. trapped air) vs the 4 stated.
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 103 (5 metrics in README; utils/ removed, scripts grouped by project part)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+You are right 5 objective. ANd also can you clean up the utils. The idea for utils is good but the issue is utils should be for independent run only. I think right now it's so messy and contain all different kinds of things
+
+DECISIONS:   user chose "group by project part" (AskUserQuestion): no utils/; plotting folded into optimize.py --plot.
+ACTIONS / FILES:   README.md: Evaluation metrics = 5 (fill time, dry spot, weld line, wasted resin, trapped air); objective 2
+             optimises 5. utils/mms.py, check_fan_solvers.py, plot_geometry.py -> milestone1/; utils/distance_1g1v.py ->
+             objective1/; utils/optimize_paper_jiang2002_model1.py -> objective1/paper_check_jiang2002.py;
+             utils/plot_ga_distance.py -> legacy/ (its code is now optimize.py: objectives_figure, objectives_figures,
+             --plot; objective 2 also draws objectives_seed_vs_best.png at the end of the run). run.sh: header, pygad for
+             optimize.py and paper_check_jiang2002.py, --distance-1g1v -> objective1/. Docs updated (README,
+             generic_skills.md §3/§4, experiment_configuration.md §4, milestone1_skills.md).
+RESULTS:     verified in Docker: milestone1/plot_geometry.py; optimize.py --smoke --objective 1, --objective 2, and --plot
+             for both objectives; smoke outputs deleted (their 3 performance_log rows stay).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-04] Entry 104 (what optimize.py does; smoke runs are enough)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+/home/yuchen/codespace/school/SYDE411/RTM-Optimizer/optimize.py
+
+What is this file doing?
+
+And it doesn't need to complete running as long as thing does not fail is good enough
+
+ACTIONS / FILES:   explained optimize.py (no code change). Standing rule noted: a --smoke run that does not fail is enough
+             verification; full objective 1/2 reruns are not required (already passed in Entry 103).
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 105 (objective 1 = distance only, isotropic K 1e-10, 3 shapes; config per objective folder)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[image: hexagon part, mesh, gate at centre, 6 corner vents] So for my objective 1 let's do this first we are doing isotropic simulation. Try K to be ^-10 instead of the value in the current config. Can you actually move config to each objective folder instead and have a generic config for running a demo.
+
+For objective we want to use the distance search algorithm to find on our plate what is the best configuration for 1g1v 1g2v and 2g1v 2g2v and 1g4v and can you clean up the existing result and rerun all the simulation and generate me not the flow simulation first. I want to see just on the grid what is the inlet and outlet position been picked can you also try tranigle and The shape attached as image and generate me the 1g1v 1g2v and 2g1v 2g2v
+
+DECISIONS:   rtm/config.py = generic config (defaults = demo / milestone 1, Experiment 1). objective1/config.py: K_xx = K_yy
+             = 1e-10, shapes, cases, grids. objective2/config.py: material (Experiment 1), MAX_PORTS, SEED_NODE_H, BOX_MM,
+             POP, GENERATIONS, COARSE, TOP_FINE. Objective 1 search = EXHAUSTIVE over candidate gate nodes (exact optimum;
+             paper-style GA missed 2-gate optima, Entry 99); 55 ms per layout on the 4 mm grid, 2 gates = 185,136 layouts.
+             Candidates = 12 mm grid inside the part (rectangle 609, triangle 307, hexagon 437), vents on the 4 mm grid,
+             free placement (gates and vents anywhere). Hexagon size ASSUMED (image has no dimensions): fills the plate
+             box, corners (L/4,0) (3L/4,0) (L,W/2) (3L/4,W) (L/4,W) (0,W/2). Triangle = (0,0) (L,0) (0,W) (Entry 90).
+             Isotropic K -> stretch 1, so K = 1e-10 does not change the distance answer (it matters for FAN later).
+ACTIONS / FILES:   new objective1/config.py, objective1/distance_search.py; objective1/distance_1g1v.py -> legacy/;
+             optimize.py -> objective2/optimize.py (--objective 1|2 -> --stage 1|2; seeds now in
+             outputs/objective2_two_stage/seeds.csv), new objective2/config.py; run.sh header, --distance-1g1v removed;
+             rtm/config.py, rtm/distance.py docstrings; generic_skills.md §3/§4, experiment_configuration.md §4/§5.
+             Deleted outputs/objective1_distance/1g1v_rectangle, 1g1v_triangle (superseded). Kept paper_check_model1.
+             Objective 2 smoke (--stage 1, --stage 2, --plot) passed from the new folder (same 173.2 s smoke result as
+             Entry 103); smoke output deleted.
+STATUS:      search running (results in Entry 108)
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 106 (what the distance-method GA does without flow simulation)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+what does the ga for the distance paper do if it does not need to solve for the fluid flow?
+
+ANSWER:      GA genes = gate node IDs; fitness = PI from geometry only (distance fill order, vent groups, Eq. 1, ~55 ms);
+             the GA is needed because layouts grow combinatorially (609 nodes: 2 gates 185k, 3 gates 37M, 5 gates 6.9e11).
+             Objective 1 (<= 2 gates) is exhaustive; objective 2 stage 1 (up to 5 gates) keeps the GA.
+STATUS:      done
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 107 (one image per configuration; objective 1 run log)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you do each configuration for an image instead of combined?
+USER PROMPT (verbatim):
+also where is the log for objective 1 I need to see the log of the run as well
+
+ACTIONS / FILES:   objective1/distance_search.py: layout_figure -> outputs/objective1_distance/<shape>/<case>.png (no combined
+             figure); --plot redraws from results.csv; say() writes outputs/objective1_distance/run.log. The run started
+             before this change: its printed log (scratchpad) is copied to run.log and its images redrawn with --plot.
+STATUS:      done when the running search finishes
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 108 (hexagon does not match the paper: two causes found)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+[image: paper hexagon, (a) 1G1V (b) 1G2V (c) 2G1V (d) 2G2V] This configuration the result does not look similiar can you look into why?
+USER PROMPT (verbatim):
+btw stop the rerun
+USER PROMPT (verbatim):
+Ok Can you do the rerun and see if the issue got fixed
+
+FINDINGS:    hexagon = paper Model 5 (438 nodes, Fig. 23; Tables 1-4 PI 0.788 / 0.702 / 0.619 / 0.564). Our hexagon matches
+             its proportions (H/W 0.70 vs ~0.68 measured on the figure).
+             Cause 1 (FIXED in rtm/distance.py): slanted edges were a grid staircase; each stair tip was a false vent group
+             (centre gate: 30 groups instead of 6). Boundary nodes on slanted edges are now moved onto the edge -> centre
+             gate gives exactly the 6 corner groups (= the image of Entry 105). Rectangle unchanged.
+             Cause 2 (OPEN, needs a decision): with the paper's own layouts (positions read off the figure) our PI is
+             2.3-9.3 instead of 0.56-0.79. Extra groups = tiny pockets at hexagon corners that are strict local distance
+             maxima (0.04-0.3 % of the area). Our A_v uses nodal areas, so a 1-node pocket counts (x1000). On the paper's
+             FE mesh a pocket of 1-3 nodes contains no whole element -> ~0 area. A coarser grid does not help (12 mm grid
+             still 3-6 groups). Test (scratchpad cell_area_test.py): A_v = area of grid cells fully inside a group ->
+             paper layouts score 1G1V 0.727, 1G2V 0.700, 2G1V 0.700, 2G2V 0.462 on the 4 mm grid (paper 0.788, 0.702,
+             0.619, 0.564; differences = positions read off a small image), same on a 12 mm grid.
+ACTIONS:     stopped the rerun (docker stop), then restarted it with cause-1 fix (rerun 3, running).
+STATUS:      waiting for user decision on cause 2 (cell-area A_v)
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 109 (paper area rule; boundary and free placement runs)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+The rerun you asked for has the edge fix but still uses the old area rule. It will still give the wrong hexagon answers, and it needs about 25 more minutes.
+
+Decision for you: should I switch to the paper's area rule? It is about 10 lines in rtm/distance.py. I would then stop the current rerun and restart it, so all three shapes are redone with both fixes, in about 30 minutes. The change also affects how Objective 2 picks its starting layouts, since that uses the same scoring.
+
+Please run both. One with edge fixed and one that inlet and outlet do not need to fixed to the edge.
+
+DECISIONS:   read as: yes to the area rule; two runs = gates/vents on the boundary only, and free placement.
+ACTIONS / FILES:   rtm/distance.py: group areas in whole grid cells (cells with 4 nodes inside the part; a node adds the
+             cells it completes). objective1/config.py: PLACEMENTS = ("boundary", "free"). distance_search.py: boundary
+             candidates = points every ~12 mm along each edge (even count -> corners and midpoints; rectangle 96,
+             triangle 82, hexagon 76), vents edge_only; outputs <placement>/<shape>/<case>.png, placement column.
+             Stopped rerun 3. outputs/objective1_distance/paper_check_model1 found missing (not deleted by me; untracked
+             in git) -> to be regenerated.
+RESULT:      boundary run exposed a vent-assignment flaw (Entry 110): rectangle 2G1V PI 0.268 with the vent between the
+             gates; sub-cell far pockets had 0 area so the 1-cell near pocket took the vent. Run stopped.
+STATUS:      superseded by Entry 110
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 110 (vent ranking + exact trapped air; objective 2 set-up)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+Also, after this clean up the result in objective 1 and for objective 2 what I want to see is if we start doing the seeding from the distance paper. and for stage 2 we use the five objective. I want to generate the population from points that are +- 25mm within the original seeding and +- 50mm within the original seeding and include the fluid flow simulation result and the comparsion between placement and the improvement in the objectives
+
+DECISIONS (AskUserQuestion):  objective 2 cases 1G1V-5G5V; isotropic K = 1e-10 (= objective 1); seeds from objective 1.
+             Objective 1 has only 1G1V and 2G2V of these -> seeds from objective 1 (rectangle, free) for those, GA on
+             the same distance score for 3G3V-5G5V (exhaustive 3+ gates infeasible).
+ACTIONS / FILES:   rtm/distance.py: vent_groups ranks groups by the "largest region carries on" rule (where regions meet, the
+             largest continues, the others end with their area then; the last one gets the whole part); new
+             trapped_area(): A_v = area of every piece cut off WITHOUT a vent from a region WITH one (replay of the
+             fill). Replaces "A_v = sum of unvented group areas at split" (the old known A_v flaw). MIN_GROUP removed.
+             Checks: corner 1G1V 1.000; 2G1V bad layout 0.268 -> 1.016 (vent in the far region); centre gate 1 vent
+             23 % trapped; rectangle 2G2V/1G4V 0.500; hexagon paper layouts 0.727/0.700/0.700/0.462 (paper
+             0.788/0.702/0.619/0.564); hexagon centre gate, unlimited vents -> 6 corner vents (= user's image).
+             Gate just off a corner scores 0.930 < corner 1.0 (far-corner pocket smaller than one cell) - same as the
+             paper's Model 1 1G1V (gate node 5, PI 0.946). 89 ms per layout.
+             objective2/config.py: MATERIAL K = 1e-10 isotropic (passed to every FAN run), OBJ1_RESULTS, BOXES_MM (25, 50).
+             objective2/optimize.py: objective1_seed(); stage 1 = cases nGnV only, seed source column, seed flow figures
+             drawn automatically; isochrone step up to 3600 s; compare_boxes() -> comparison.csv,
+             comparison_objectives.png, comparison_layouts.png after every stage-2 run and on --plot.
+STATUS:      objective 1 rerun 5 running; then paper check, objective 2 smoke, stage 1, stage 2 +-25 and +-50
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 111 (why objective 1 rectangle 1G1V is no longer corner-to-corner)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+can you read the project and the previous conversation history. Why the 1g1v optimal placement is not diagonal again. Suggesting there are something wrong again
+
+FINDINGS:    rerun 5 (Entry 110) rectangle 1G1V: boundary gate (36.7,0) PI 0.930, free gate (36.7,12.1) PI 0.912, vs corner 1.000.
+             Cause = the whole-cell area rule (Entry 109): A_v counts only grid cells fully inside a pocket. A gate offset a
+             from a corner leaves a real pocket in the near-side FAR corner of ~a^3/(6W) mm^2 (W = 241 mm), which is under
+             one 16 mm^2 cell up to a ~ 40-47 mm on the 4 mm grid -> A_v = 0 and only the d_vent gain is seen.
+             Edge scan (scratchpad edge_scan.py, edge_conv.py, current rtm/distance.py): best bottom-edge gate
+             x = 47 mm (4 mm grid), 33 mm (2 mm), 22 mm (1 mm) -> the optimum depends on the grid and moves to the corner
+             as h -> 0. With the continuum pocket area the score is ~0.99 at a few mm and > 1 beyond ~15 mm, i.e. diagonal.
+             The paper's own off-corner gate (Model 1, node 5, PI 0.946) is the same effect on its coarse mesh.
+             Conflict: exact areas give a grid-independent, diagonal 1G1V but bring back the hexagon tiny-pocket mismatch
+             (Entry 108); whole cells match the paper's hexagon but make 1G1V grid-dependent.
+ACTIONS:     analysis only, no code or output changes.
+STATUS:      waiting for user decision on the A_v area rule
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 112 (true pocket areas in the distance score; 1G1V back to corner-to-corner)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+do this Measure the true area, including partial cells (my recommendation). The answer no longer depends on the grid and the rectangle 1G1V goes back to the diagonal. The cost is that our hexagon scores won't match the paper's.
+
+DECISIONS:   First try: node area = quarter of each whole cell it is a corner of. Rectangle fixed, but the triangle 1G1V gate
+             still sat 12 mm off the 35 deg corner: the corner node is in no whole cell -> area 0 -> its pocket free.
+             Final: node area = the part of the shape nearest to that node (8 x 8 samples per grid cell, scipy cKDTree).
+             Rectangle: exactly the trapezoid areas (h^2, h^2/2, h^2/4); totals = true part areas for all 3 shapes.
+ACTIONS / FILES:   rtm/distance.py (node areas, vent_groups uses them, cell lists removed); doc lines in README.md,
+             objective1/distance_search.py, prompt/experiment_configuration.md.
+RESULTS:     edge scan, best bottom-edge 1G1V gate: 1 mm / 1 mm / 0 mm from the corner on 4 / 2 / 1 mm grids (was 47/33/22).
+             1-gate cases (scratchpad one_gate.py, objective 1 candidates): rectangle 1G1V boundary and free (0,0)->(342.9,241)
+             PI 1.000; triangle 1G1V corner->corner PI 1.000 (boundary (342.9,0)->(0,241), free (0,241)->(342.9,0));
+             1G2V/1G4V unchanged; hexagon 1G1V boundary (314.3,80.3)->(0,120.5) PI 0.924, free (36.7,96.4)->(342.9,120.5)
+             PI 0.896 (paper 0.788; Entry 110 0.786 relied on free sub-cell pockets).
+             Objective 2 --stage 1 --smoke passed (37 s), smoke output deleted.
+             NOT rerun: outputs/objective1_distance (results.csv, images) and paper_check_model1 still hold the Entry 110 rule.
+STATUS:      done; full objective 1 rerun (~50 min) pending user OK
+
+--------------------------------------------------------------------------------
+[2026-12-05] Entry 113 (objective 1 rerun with true pocket areas)
+--------------------------------------------------------------------------------
+USER PROMPT (verbatim):
+is the objective 1 result updated can you run the objective 1?
+
+ANSWER:      not updated yet (Entry 112 changed the score only).
+ACTIONS:     started ./run.sh objective1/distance_search.py then objective1/paper_check_jiang2002.py (background,
+             printed output in scratchpad obj1_run.txt; run log in outputs/objective1_distance/run.log).
+STATUS:      running (~50 min expected)
+[2026-12-05] Entry 113 update (user: "done?")
+RESULTS:     distance_search done, 680,127 layouts in 2412 s; outputs/objective1_distance/results.csv, run.log, images replaced.
+             Rectangle 1G1V corner->corner PI 1.000 (boundary and free); 2G1V near corners -> mid far edge 0.7057 (now = paper
+             Fig. 21c layout); 2G2V 0.500; 1G2V 0.7057; 1G4V boundary 0.7057, free centre gate + 4 corners 0.500.
+             Triangle 1G1V corner->corner 1.000. Hexagon 1G1V 0.924 (boundary) / 0.896 (free), paper 0.788.
+             Paper check: panels a-c done (a: corner->corner 1.000, paper 0.946), d-e still running.
+STATUS:      paper check running
+[2026-12-05] Entry 113 update (background run finished, exit 0, 42.6 min total)
+RESULTS:     paper check (outputs/objective1_distance/paper_check_model1/results.csv, layouts.png, ga_runs.csv):
+             a 1G1V optimum corner->corner 1.000 (paper 0.946); b 1G2V 0.6787 = paper layout (paper 0.677);
+             c 2G1V paper layout 0.6787, optimum 0.6602 (paper 0.668); d 2G2V optimum 0.500 = paper layout score (paper 0.526),
+             ties incl. gates mid short edges; e 1G + free vents centre -> 4 corners 0.500 (paper 0.503).
+             Every paper layout now scores within 0.06 of the paper (was a 1.0 vs optimum 0.78 interior gate before).
+             Note: paper_check_model1/run.log is still the 01:31 file (script does not rewrite it).
+STATUS:      done

@@ -1,0 +1,48 @@
+
+[notice] A new release of pip is available: 26.1.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Test 2: 873 grid gates in 393 s; best coarse fill with dry spot <= 0.1 %: 136.9 s at (170.0,130.0) mm; fastest ignoring dry spot: 132.6 s at (170.0,120.0) mm (dry spot 0.1 %)
+1G_1V run 1/3 (whole-part, seed not in generation 0)
+  1G1V generation 1/10, 36 s, best coarse fill 151.1 s
+  1G1V generation 2/10, 51 s, best coarse fill 142.2 s
+  1G1V generation 3/10, 65 s, best coarse fill 142.2 s
+  1G1V generation 4/10, 78 s, best coarse fill 135.3 s
+  1G1V generation 5/10, 92 s, best coarse fill 135.2 s
+  1G1V generation 6/10, 106 s, best coarse fill 135.2 s
+  1G1V generation 7/10, 121 s, best coarse fill 134.8 s
+  1G1V generation 8/10, 135 s, best coarse fill 134.8 s
+  1G1V generation 9/10, 147 s, best coarse fill 134.8 s
+  1G1V generation 10/10, 161 s, best coarse fill 134.8 s
+1G_1V run 2/3 (whole-part, seed not in generation 0)
+  1G1V generation 1/10, 36 s, best coarse fill 142.3 s
+  1G1V generation 2/10, 53 s, best coarse fill 143.7 s
+  1G1V generation 3/10, 72 s, best coarse fill 143.7 s
+  1G1V generation 4/10, 86 s, best coarse fill 142.2 s
+  1G1V generation 5/10, 103 s, best coarse fill 141.7 s
+  1G1V generation 6/10, 120 s, best coarse fill 138.9 s
+  1G1V generation 7/10, 136 s, best coarse fill 138.9 s
+  1G1V generation 8/10, 151 s, best coarse fill 138.1 s
+  1G1V generation 9/10, 166 s, best coarse fill 138.1 s
+  1G1V generation 10/10, 180 s, best coarse fill 136.2 s
+1G_1V run 3/3 (whole-part, seed not in generation 0)
+  1G1V generation 1/10, 37 s, best coarse fill 159.1 s
+  1G1V generation 2/10, 53 s, best coarse fill 159.1 s
+  1G1V generation 3/10, 69 s, best coarse fill 159.1 s
+  1G1V generation 4/10, 83 s, best coarse fill 159.1 s
+  1G1V generation 5/10, 98 s, best coarse fill 157.5 s
+  1G1V generation 6/10, 112 s, best coarse fill 147.5 s
+  1G1V generation 7/10, 125 s, best coarse fill 147.5 s
+  1G1V generation 8/10, 139 s, best coarse fill 147.5 s
+  1G1V generation 9/10, 151 s, best coarse fill 145.8 s
+  1G1V generation 10/10, 165 s, best coarse fill 145.8 s
+  1G_1V run 1: fill 135.26 s (-36.0 % vs run 3 best), ports 117 mm max / 58 mm mean from run 3 best
+  1G_1V run 2: fill 136.67 s (-35.4 % vs run 3 best), ports 241 mm max / 179 mm mean from run 3 best
+  1G_1V run 3: fill 146.22 s (-30.8 % vs run 3 best), ports 88 mm max / 49 mm mean from run 3 best
+Test 2: grid optimum gate (170.0,130.0) mm, fine 137.37 s; run 3 best gate is 111 mm away (211.43 s)
+
+1G_1V run 1:  135.26 s (-36.0 %), max port distance 116.7 mm, same layout: False
+1G_1V run 2:  136.67 s (-35.4 %), max port distance 241.0 mm, same layout: False
+1G_1V run 3:  146.22 s (-30.8 %), max port distance  88.5 mm, same layout: False
+-> outputs/ga_distance/box_test_whole_part/summary.csv
+Box test completed in 1195 s
+exit=0

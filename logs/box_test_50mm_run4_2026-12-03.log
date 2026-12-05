@@ -1,0 +1,204 @@
+
+[notice] A new release of pip is available: 26.1.2 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+Test 2: 872 grid gates in 369 s; best coarse fill with dry spot <= 0.1 %: 139.1 s at (180.0,130.0) mm; fastest ignoring dry spot: 132.7 s at (170.0,120.0) mm (dry spot 0.7 %)
+1G_1V run 1/3 (±50 mm, seed not in generation 0)
+  1G1V generation 1/10, 35 s, best coarse fill 133.6 s
+  1G1V generation 2/10, 50 s, best coarse fill 133.6 s
+  1G1V generation 3/10, 65 s, best coarse fill 133.3 s
+  1G1V generation 4/10, 76 s, best coarse fill 132.9 s
+  1G1V generation 5/10, 88 s, best coarse fill 133.9 s
+  1G1V generation 6/10, 100 s, best coarse fill 132.7 s
+  1G1V generation 7/10, 113 s, best coarse fill 132.7 s
+  1G1V generation 8/10, 124 s, best coarse fill 132.7 s
+  1G1V generation 9/10, 135 s, best coarse fill 132.7 s
+  1G1V generation 10/10, 147 s, best coarse fill 132.7 s
+1G_1V run 2/3 (±50 mm, seed not in generation 0)
+  1G1V generation 1/10, 34 s, best coarse fill 135.2 s
+  1G1V generation 2/10, 48 s, best coarse fill 133.8 s
+  1G1V generation 3/10, 63 s, best coarse fill 133.0 s
+  1G1V generation 4/10, 77 s, best coarse fill 133.0 s
+  1G1V generation 5/10, 90 s, best coarse fill 133.0 s
+  1G1V generation 6/10, 104 s, best coarse fill 133.0 s
+  1G1V generation 7/10, 116 s, best coarse fill 133.0 s
+  1G1V generation 8/10, 127 s, best coarse fill 133.0 s
+  1G1V generation 9/10, 141 s, best coarse fill 133.0 s
+  1G1V generation 10/10, 154 s, best coarse fill 133.0 s
+1G_1V run 3/3 (±50 mm, seed not in generation 0)
+  1G1V generation 1/10, 34 s, best coarse fill 138.3 s
+  1G1V generation 2/10, 49 s, best coarse fill 138.3 s
+  1G1V generation 3/10, 64 s, best coarse fill 136.2 s
+  1G1V generation 4/10, 78 s, best coarse fill 135.1 s
+  1G1V generation 5/10, 93 s, best coarse fill 135.1 s
+  1G1V generation 6/10, 106 s, best coarse fill 135.1 s
+  1G1V generation 7/10, 118 s, best coarse fill 135.1 s
+  1G1V generation 8/10, 131 s, best coarse fill 135.1 s
+  1G1V generation 9/10, 143 s, best coarse fill 135.1 s
+  1G1V generation 10/10, 156 s, best coarse fill 135.1 s
+  1G_1V run 1: fill 133.10 s (+0.6 % vs ±25 mm best), ports 1 mm max / 1 mm mean from ±25 mm best
+  1G_1V run 2: fill 133.42 s (+0.8 % vs ±25 mm best), ports 2 mm max / 1 mm mean from ±25 mm best
+  1G_1V run 3: fill 135.61 s (+2.5 % vs ±25 mm best), ports 8 mm max / 4 mm mean from ±25 mm best
+Test 2: grid optimum gate (180.0,130.0) mm, fine 139.60 s; ±25 mm best gate is 12 mm away (132.35 s)
+2G_2V run 1/3 (±50 mm, seed not in generation 0)
+  2G2V generation 1/10, 56 s, best coarse fill 76.6 s
+  2G2V generation 2/10, 81 s, best coarse fill 70.8 s
+  2G2V generation 3/10, 106 s, best coarse fill 70.8 s
+  2G2V generation 4/10, 130 s, best coarse fill 70.8 s
+  2G2V generation 5/10, 155 s, best coarse fill 70.8 s
+  2G2V generation 6/10, 180 s, best coarse fill 70.8 s
+  2G2V generation 7/10, 205 s, best coarse fill 70.8 s
+  2G2V generation 8/10, 230 s, best coarse fill 70.8 s
+  2G2V generation 9/10, 255 s, best coarse fill 70.8 s
+  2G2V generation 10/10, 279 s, best coarse fill 70.8 s
+2G_2V run 2/3 (±50 mm, seed not in generation 0)
+  2G2V generation 1/10, 62 s, best coarse fill 76.8 s
+  2G2V generation 2/10, 89 s, best coarse fill 75.1 s
+  2G2V generation 3/10, 115 s, best coarse fill 75.2 s
+  2G2V generation 4/10, 139 s, best coarse fill 77.9 s
+  2G2V generation 5/10, 165 s, best coarse fill 76.9 s
+  2G2V generation 6/10, 191 s, best coarse fill 77.3 s
+  2G2V generation 7/10, 218 s, best coarse fill 74.1 s
+  2G2V generation 8/10, 243 s, best coarse fill 72.1 s
+  2G2V generation 9/10, 267 s, best coarse fill 72.1 s
+  2G2V generation 10/10, 292 s, best coarse fill 72.1 s
+2G_2V run 3/3 (±50 mm, seed not in generation 0)
+  2G2V generation 1/10, 57 s, best coarse fill 79.0 s
+  2G2V generation 2/10, 83 s, best coarse fill 78.3 s
+  2G2V generation 3/10, 109 s, best coarse fill 75.9 s
+  2G2V generation 4/10, 136 s, best coarse fill 75.8 s
+  2G2V generation 5/10, 162 s, best coarse fill 75.8 s
+  2G2V generation 6/10, 191 s, best coarse fill 75.8 s
+  2G2V generation 7/10, 216 s, best coarse fill 71.2 s
+  2G2V generation 8/10, 242 s, best coarse fill 74.9 s
+  2G2V generation 9/10, 268 s, best coarse fill 73.1 s
+  2G2V generation 10/10, 293 s, best coarse fill 71.8 s
+  2G_2V run 1: fill 71.01 s (+6.6 % vs ±25 mm best), ports 27 mm max / 13 mm mean from ±25 mm best
+  2G_2V run 2: fill 72.36 s (+8.6 % vs ±25 mm best), ports 33 mm max / 20 mm mean from ±25 mm best
+  2G_2V run 3: fill 71.47 s (+7.3 % vs ±25 mm best), ports 42 mm max / 22 mm mean from ±25 mm best
+3G_3V run 1/3 (±50 mm, seed not in generation 0)
+  3G3V generation 1/10, 81 s, best coarse fill 55.5 s
+  3G3V generation 2/10, 117 s, best coarse fill 54.9 s
+  3G3V generation 3/10, 152 s, best coarse fill 56.0 s
+  3G3V generation 4/10, 189 s, best coarse fill 56.0 s
+  3G3V generation 5/10, 225 s, best coarse fill 53.4 s
+  3G3V generation 6/10, 261 s, best coarse fill 53.4 s
+  3G3V generation 7/10, 297 s, best coarse fill 55.3 s
+  3G3V generation 8/10, 333 s, best coarse fill 49.3 s
+  3G3V generation 9/10, 371 s, best coarse fill 52.2 s
+  3G3V generation 10/10, 408 s, best coarse fill 51.6 s
+3G_3V run 2/3 (±50 mm, seed not in generation 0)
+  3G3V generation 1/10, 79 s, best coarse fill 52.4 s
+  3G3V generation 2/10, 117 s, best coarse fill 52.4 s
+  3G3V generation 3/10, 154 s, best coarse fill 52.0 s
+  3G3V generation 4/10, 192 s, best coarse fill 49.0 s
+  3G3V generation 5/10, 230 s, best coarse fill 50.3 s
+  3G3V generation 6/10, 267 s, best coarse fill 50.4 s
+  3G3V generation 7/10, 304 s, best coarse fill 50.4 s
+  3G3V generation 8/10, 342 s, best coarse fill 50.2 s
+  3G3V generation 9/10, 377 s, best coarse fill 50.2 s
+  3G3V generation 10/10, 412 s, best coarse fill 48.1 s
+3G_3V run 3/3 (±50 mm, seed not in generation 0)
+  3G3V generation 1/10, 79 s, best coarse fill 52.4 s
+  3G3V generation 2/10, 115 s, best coarse fill 52.4 s
+  3G3V generation 3/10, 153 s, best coarse fill 53.1 s
+  3G3V generation 4/10, 191 s, best coarse fill 51.4 s
+  3G3V generation 5/10, 227 s, best coarse fill 51.6 s
+  3G3V generation 6/10, 266 s, best coarse fill 49.0 s
+  3G3V generation 7/10, 304 s, best coarse fill 48.2 s
+  3G3V generation 8/10, 342 s, best coarse fill 51.7 s
+  3G3V generation 9/10, 379 s, best coarse fill 53.8 s
+  3G3V generation 10/10, 413 s, best coarse fill 51.9 s
+  3G_3V run 1: fill 49.46 s (+9.2 % vs ±25 mm best), ports 41 mm max / 27 mm mean from ±25 mm best
+  3G_3V run 2: fill 48.26 s (+6.6 % vs ±25 mm best), ports 31 mm max / 21 mm mean from ±25 mm best
+  3G_3V run 3: fill 48.25 s (+6.6 % vs ±25 mm best), ports 36 mm max / 25 mm mean from ±25 mm best
+4G_4V run 1/3 (±50 mm, seed not in generation 0)
+  4G4V generation 1/10, 108 s, best coarse fill 41.0 s
+  4G4V generation 2/10, 158 s, best coarse fill 39.0 s
+  4G4V generation 3/10, 209 s, best coarse fill 32.7 s
+  4G4V generation 4/10, 262 s, best coarse fill 32.7 s
+  4G4V generation 5/10, 312 s, best coarse fill 32.7 s
+  4G4V generation 6/10, 364 s, best coarse fill 32.5 s
+  4G4V generation 7/10, 415 s, best coarse fill 32.1 s
+  4G4V generation 8/10, 466 s, best coarse fill 32.1 s
+  4G4V generation 9/10, 515 s, best coarse fill 31.5 s
+  4G4V generation 10/10, 566 s, best coarse fill 33.4 s
+4G_4V run 2/3 (±50 mm, seed not in generation 0)
+  4G4V generation 1/10, 107 s, best coarse fill 33.4 s
+  4G4V generation 2/10, 159 s, best coarse fill 33.4 s
+  4G4V generation 3/10, 212 s, best coarse fill 33.4 s
+  4G4V generation 4/10, 266 s, best coarse fill 33.4 s
+  4G4V generation 5/10, 317 s, best coarse fill 33.4 s
+  4G4V generation 6/10, 369 s, best coarse fill 33.3 s
+  4G4V generation 7/10, 421 s, best coarse fill 33.4 s
+  4G4V generation 8/10, 475 s, best coarse fill 33.4 s
+  4G4V generation 9/10, 530 s, best coarse fill 31.8 s
+  4G4V generation 10/10, 583 s, best coarse fill 34.0 s
+4G_4V run 3/3 (±50 mm, seed not in generation 0)
+  4G4V generation 1/10, 111 s, best coarse fill 35.6 s
+  4G4V generation 2/10, 165 s, best coarse fill 35.4 s
+  4G4V generation 3/10, 219 s, best coarse fill 34.9 s
+  4G4V generation 4/10, 272 s, best coarse fill 33.7 s
+  4G4V generation 5/10, 323 s, best coarse fill 34.7 s
+  4G4V generation 6/10, 374 s, best coarse fill 34.1 s
+  4G4V generation 7/10, 428 s, best coarse fill 40.0 s
+  4G4V generation 8/10, 481 s, best coarse fill 37.1 s
+  4G4V generation 9/10, 532 s, best coarse fill 32.7 s
+  4G4V generation 10/10, 584 s, best coarse fill 32.7 s
+  4G_4V run 1: fill 31.50 s (+14.5 % vs ±25 mm best), ports 43 mm max / 22 mm mean from ±25 mm best
+  4G_4V run 2: fill 31.97 s (+16.2 % vs ±25 mm best), ports 49 mm max / 27 mm mean from ±25 mm best
+  4G_4V run 3: fill 32.83 s (+19.3 % vs ±25 mm best), ports 53 mm max / 26 mm mean from ±25 mm best
+5G_5V run 1/3 (±50 mm, seed not in generation 0)
+  5G5V generation 1/10, 136 s, best coarse fill 35.2 s
+  5G5V generation 2/10, 202 s, best coarse fill 32.7 s
+  5G5V generation 3/10, 272 s, best coarse fill 32.7 s
+  5G5V generation 4/10, 344 s, best coarse fill 32.7 s
+  5G5V generation 5/10, 409 s, best coarse fill 30.7 s
+  5G5V generation 6/10, 479 s, best coarse fill 30.7 s
+  5G5V generation 7/10, 543 s, best coarse fill 30.7 s
+  5G5V generation 8/10, 610 s, best coarse fill 29.4 s
+  5G5V generation 9/10, 676 s, best coarse fill 32.0 s
+  5G5V generation 10/10, 742 s, best coarse fill 29.1 s
+5G_5V run 2/3 (±50 mm, seed not in generation 0)
+  5G5V generation 1/10, 144 s, best coarse fill 33.6 s
+  5G5V generation 2/10, 212 s, best coarse fill 35.8 s
+  5G5V generation 3/10, 283 s, best coarse fill 33.6 s
+  5G5V generation 4/10, 355 s, best coarse fill 29.1 s
+  5G5V generation 5/10, 427 s, best coarse fill 30.5 s
+  5G5V generation 6/10, 496 s, best coarse fill 30.7 s
+  5G5V generation 7/10, 565 s, best coarse fill 30.5 s
+  5G5V generation 8/10, 637 s, best coarse fill 30.3 s
+  5G5V generation 9/10, 708 s, best coarse fill 32.8 s
+  5G5V generation 10/10, 776 s, best coarse fill 32.8 s
+5G_5V run 3/3 (±50 mm, seed not in generation 0)
+  5G5V generation 1/10, 137 s, best coarse fill 33.8 s
+  5G5V generation 2/10, 202 s, best coarse fill 33.3 s
+  5G5V generation 3/10, 266 s, best coarse fill 27.2 s
+  5G5V generation 4/10, 333 s, best coarse fill 31.6 s
+  5G5V generation 5/10, 399 s, best coarse fill 29.6 s
+  5G5V generation 6/10, 464 s, best coarse fill 29.6 s
+  5G5V generation 7/10, 529 s, best coarse fill 29.6 s
+  5G5V generation 8/10, 597 s, best coarse fill 28.6 s
+  5G5V generation 9/10, 664 s, best coarse fill 28.1 s
+  5G5V generation 10/10, 731 s, best coarse fill 26.1 s
+  5G_5V run 1: fill 29.21 s (+18.0 % vs ±25 mm best), ports 47 mm max / 32 mm mean from ±25 mm best
+  5G_5V run 2: fill 29.17 s (+17.9 % vs ±25 mm best), ports 47 mm max / 25 mm mean from ±25 mm best
+  5G_5V run 3: fill 26.20 s (+5.8 % vs ±25 mm best), ports 53 mm max / 24 mm mean from ±25 mm best
+
+1G_1V run 1:  133.10 s (+0.6 %), max port distance   1.3 mm, same layout: True
+1G_1V run 2:  133.42 s (+0.8 %), max port distance   2.0 mm, same layout: True
+1G_1V run 3:  135.61 s (+2.5 %), max port distance   8.1 mm, same layout: False
+2G_2V run 1:   71.01 s (+6.6 %), max port distance  26.8 mm, same layout: False
+2G_2V run 2:   72.36 s (+8.6 %), max port distance  33.0 mm, same layout: False
+2G_2V run 3:   71.47 s (+7.3 %), max port distance  42.4 mm, same layout: False
+3G_3V run 1:   49.46 s (+9.2 %), max port distance  41.5 mm, same layout: False
+3G_3V run 2:   48.26 s (+6.6 %), max port distance  30.8 mm, same layout: False
+3G_3V run 3:   48.25 s (+6.5 %), max port distance  36.2 mm, same layout: False
+4G_4V run 1:   31.50 s (+14.5 %), max port distance  42.8 mm, same layout: False
+4G_4V run 2:   31.97 s (+16.2 %), max port distance  49.4 mm, same layout: False
+4G_4V run 3:   32.83 s (+19.3 %), max port distance  53.0 mm, same layout: False
+5G_5V run 1:   29.21 s (+18.0 %), max port distance  46.7 mm, same layout: False
+5G_5V run 2:   29.17 s (+17.9 %), max port distance  47.4 mm, same layout: False
+5G_5V run 3:   26.20 s (+5.8 %), max port distance  53.4 mm, same layout: False
+-> outputs/ga_distance/box_test_50mm/summary.csv
+Box test completed in 10510 s
+exit=0

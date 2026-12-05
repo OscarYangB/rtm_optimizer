@@ -1,4 +1,8 @@
-"""Single source of truth for all RTM Part I parameters (SI units throughout).
+"""Generic configuration: every RTM parameter with its default (SI units throughout).
+
+The defaults are the demo / milestone 1 run (Experiment 1, ./run.sh). Each objective keeps its own
+changes in its folder: objective1/config.py (isotropic K, part shapes, cases) and objective2/config.py
+(material, GA and search-box settings).
 
 Modelling assumptions (Okabe et al., Compos. Part A 92 (2017), Sec. 2.1)
 -----------------------------------------------------------------------
@@ -19,6 +23,7 @@ A7  The front advances with the interstitial velocity u/phi: CV volumes are PORE
 Values marked PLACEHOLDER are not measured / not provided ([TBD] in the prompt). They are
 named parameters so the team can replace them; every figure prints K, phi and mu.
 """
+import os
 import re
 from dataclasses import dataclass, field, asdict
 
@@ -53,6 +58,9 @@ class RTMConfig:
     L: float = 0.3429                 # domain length in x [m]
     W: float = 0.241                  # domain width in y [m]
     thickness_h: float | None = None  # [m] [TBD] - not needed for fill times (A4)
+    # Optional part outline: corners (x, y) [m] of a CONVEX polygon, counter-clockwise, inside the
+    # L x W box (e.g. a triangle, Entry 90). None -> the L x W rectangle.
+    vertices: tuple | None = None
     # Ports (gates = inlets, vents = outlets) are circular cut-outs of the given diameter centred
     # at (x, y) [m]: a centre on an edge gives a semicircle, an interior centre a through-hole.
     # Any number of each. None -> the experiment layout: one gate at the left short-edge
@@ -69,6 +77,11 @@ class RTMConfig:
     h_far: float = 0.004              # element size away from ports [m] (4 mm)
     h_port: float = 0.0008            # element size at the port arcs [m] (0.8 mm)
     refine_radius: float = 0.04       # distance over which size grows h_port -> h_far [m]
+
+    # ---- FAN pressure solver (README "FAN solver"): "fast" = DarcySolver reused every step (default);
+    # "linearproblem" = new FEniCSx LinearProblem every step (simplest, ~2x slower, same results).
+    # Default from the environment variable RTM_FAN_SOLVER, set by ./run.sh --fan-solver <name>.
+    fan_solver: str = os.environ.get("RTM_FAN_SOLVER", "fast")
 
     # ---- pressures [Pa, absolute] ----
     p_inlet: float = ATM              # gate open to the atmosphere
@@ -100,11 +113,14 @@ class RTMConfig:
     isochrone_interval_s: float = 60.0
     pressure_snapshot_fractions: tuple = (0.10, 0.35, 0.65, 0.95)  # filled-area fractions
     figure_dpi: int = 200
-    experiment: str = "Experiment_1_P_2e-9_Symmetric"   # -> outputs/<experiment>/{figures,data}/
-    placement: str | None = None      # port layout name -> outputs/<experiment>/<placement>/
-    sub_run: str | None = None        # sweep member -> outputs/<experiment>/runs/<sub_run>/
+    experiment: str = "Experiment_1_P_2e-9_Symmetric"   # -> outputs/milestone1/<experiment>/{figures,data}/
+    placement: str | None = None      # port layout name -> outputs/milestone1/<experiment>/<placement>/
+    sub_run: str | None = None        # sweep member -> outputs/milestone1/<experiment>/runs/<sub_run>/
 
     def __post_init__(self):
+        if self.fan_solver not in ("fast", "linearproblem"):
+            raise ValueError(f"fan_solver {self.fan_solver!r} must be 'fast' or 'linearproblem'")
+        self.vertices = tuple(map(tuple, self.vertices)) if self.vertices else None
         self.gates = tuple(map(tuple, self.gates or [(0.0, self.W / 2)]))
         self.vents = tuple(map(tuple, self.vents or [(self.L, self.W / 2)]))
         if self.placement:
@@ -131,8 +147,13 @@ class RTMConfig:
 
     # ---------------- derived ----------------
     @property
+    def outline(self) -> tuple:
+        """Corners (x, y) [m] of the part, counter-clockwise: vertices, or the L x W rectangle."""
+        return self.vertices or ((0.0, 0.0), (self.L, 0.0), (self.L, self.W), (0.0, self.W))
+
+    @property
     def experiment_dir(self) -> str:
-        base = f"{OUTPUTS_ROOT}/{self.experiment}"
+        base = f"{OUTPUTS_ROOT}/milestone1/{self.experiment}"
         if self.placement:
             base += f"/{self.placement}"
         return f"{base}/runs/{self.sub_run}" if self.sub_run else base

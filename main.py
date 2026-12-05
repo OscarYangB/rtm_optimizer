@@ -9,7 +9,7 @@
     ./run.sh --all --all-placements --workers 1   # same, one run at a time (default: in parallel)
     python3 main.py [...]          # if dolfinx is installed locally
 
-Each run writes to outputs/<experiment name>/<placement name>/{figures,data}/ and appends
+Each run writes to outputs/milestone1/<experiment name>/<placement name>/{figures,data}/ and appends
 one row to outputs/run_history.csv (results) and outputs/performance_log.csv (run time). See prompt/generic_skills.md.
 
 Pipeline: config -> gmsh mesh -> FAN loop (FEniCSx pressure solve each step) ->
@@ -251,7 +251,7 @@ def main(cfg: RTMConfig = RTMConfig()):
         "wasted_resin [m^2]": res["wasted_resin"], "pore_volume [m^2]": res["pore_volume"]})
     # (2) separate PERFORMANCE log for run-time analysis (wall-clock, perf_counter)
     append_history(f"{OUTPUTS_ROOT}/performance_log.csv", {
-        "timestamp": stamp, "experiment": cfg.experiment, "sub_run": cfg.sub_run or "",
+        "timestamp": stamp, "experiment": cfg.experiment, "sub_run": cfg.sub_run or "", "fan_solver": cfg.fan_solver,
         "placement": cfg.placement or "", "n_nodes [-]": int(xy.shape[0]), "fan_steps [-]": res["steps"],
         "mesh_time [s]": round(timers["mesh_s"], 3),
         "assembly_time [s]": round(timers["assembly_s"], 3),
@@ -327,7 +327,7 @@ if __name__ == "__main__":
         for batch in batches:
             rows += pool.starmap(run_one, batch)
     if len(rows) > 1:   # side-by-side table of the four objectives for this invocation
-        path = f"{OUTPUTS_ROOT}/placement_comparison.csv"
+        path = f"{OUTPUTS_ROOT}/milestone1/placement_comparison.csv"
         with open(path, "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
         print(f"Comparison of the four objectives -> {path}")

@@ -1,0 +1,4 @@
+case,run,box [mm],seed fill_time [s],run 3 best fill_time (±25 mm) [s],fill_time [s],fill_time vs run 3 best [%],dry_spot [% pore],weld_line [% pore],wasted_resin [% pore],max port distance to run 3 best [mm],mean port distance to run 3 best [mm],same layout as run 3 best,gate distance to grid optimum [mm],grid optimum fill_time [s],"gates (x,y) [mm]","vents (x,y) [mm]",best coarse fill_time gen 0 [s],best coarse fill_time final [s],coarse layouts evaluated [-],GA wall time (coarse) [s]
+1G_1V,1,whole-part,257.88,211.43,135.26,-36.03,0.4354,0.0,0.2968,116.7,58.4,False,7.0,137.37,"(174.0,124.3)","(342.9,0.0)",151.1,134.81,255,161.3
+1G_1V,2,whole-part,257.88,211.43,136.67,-35.36,0.0187,0.0,0.0148,241.0,179.1,False,17.3,137.37,"(169.3,112.8)","(342.9,241.0)",151.49,136.18,282,180.4
+1G_1V,3,whole-part,257.88,211.43,146.22,-30.84,0.1179,0.0,0.2879,88.5,49.2,False,26.8,137.37,"(143.6,125.4)","(342.9,10.0)",160.32,145.78,255,165.2

@@ -1,0 +1,12 @@
+generation,run 1 best coarse fill_time [s],run 2 best coarse fill_time [s],run 3 best coarse fill_time [s]
+0,nan,nan,nan
+1,nan,69.13,nan
+2,79.46,54.2,nan
+3,46.62,43.2,50.43
+4,46.62,44.16,50.43
+5,46.62,44.86,49.14
+6,46.62,42.65,50.43
+7,54.26,53.94,50.43
+8,47.17,48.93,50.43
+9,47.95,42.41,50.43
+10,40.61,nan,41.32
